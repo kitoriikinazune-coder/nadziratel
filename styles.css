@@ -423,3 +423,6 @@ a.pclink { font-weight: 700; }
 .lvup-em svg { width: 150px; height: auto; }
 @keyframes lvspin { 0% { opacity: 0; transform: scale(.3) rotate(-160deg); } 60% { opacity: 1; transform: scale(1.12) rotate(10deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .next.swap, .chip.gain, .lvup-em { animation: none; } }
+/* Перерыв между волнами */
+.brk-clock { font-family: "JetBrains Mono", monospace; font-size: 34px; font-weight: 700; margin: 2px 0 8px; letter-spacing: 1px; }
+.next .btn.ghost { color: var(--paper); border-color: rgba(236,229,211,.45); }

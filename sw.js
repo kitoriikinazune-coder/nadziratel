@@ -1,5 +1,5 @@
 // Офлайн-кэш: приложение открывается даже без интернета.
-const CACHE = 'nadz-v5';
+const CACHE = 'nadz-v6';
 const FILES = ['./', './index.html', './styles.css', './content.js', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

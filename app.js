@@ -430,6 +430,28 @@ function startTask(t) {
 // Тишина 15 минут до и после — только для выбранных направлений; в мягком режиме не мешаем.
 const needsCalm = (t, day) => !!calmCfg()[t.dir] && day.special !== 'talk' && day.special !== 'off';
 const calmMin = day => day.special === 'hard' ? 5 : calmCfg().min;
+
+/* Волны: несколько учебных заданий подряд, потом перерыв — чтобы выученное улеглось. */
+const WAVE_DIRS = ['en', 'ja', 'draw'];
+const waveCfg = () => (S.settings.wave = S.settings.wave || { on: true, n: 2, min: 60 });
+const waveOn = day => waveCfg().on && day.special !== 'off';
+const breakMin = day => day.special === 'hard' || day.special === 'talk' ? Math.min(30, waveCfg().min) : waveCfg().min;
+const onBreak = day => !!day.breakUntil && Date.now() < day.breakUntil;
+function startBreak(day) {
+  day.breakPending = false;
+  if (!day.tasks.some(t => !t.st && WAVE_DIRS.includes(t.dir))) return; // учёба на сегодня кончилась — перерыв не нужен
+  day.breakUntil = Date.now() + breakMin(day) * 60000; save();
+}
+function breakTick() {
+  const day = S.days[dayKey()]; if (!day || !day.breakUntil) return;
+  const left = day.breakUntil - Date.now();
+  if (left > 0) { const el = document.getElementById('brk-left'); if (el) el.textContent = fmtClock(Math.ceil(left / 1000)); return; }
+  day.breakUntil = null; save();
+  chime(1); buzz([20, 40, 20]); toast('Перерыв закончился. Следующая волна — когда будешь готов.', 8000);
+  if (!S.run && tab === 'now') render();
+}
+setInterval(breakTick, 1000);
+
 function tick() {
   if (!S.run) return;
   const e = elapsed(); const r = S.run;
@@ -532,7 +554,22 @@ function viewNow(day) {
     return h;
   }
   const t = nextTask(day);
-  if (t) {
+  if (t && onBreak(day)) {
+    const alt = day.tasks.find(x => !x.st && !x.later && !WAVE_DIRS.includes(x.dir) && zoneOf(x) <= zoneNow()) || day.tasks.find(x => !x.st && !WAVE_DIRS.includes(x.dir));
+    const nw = day.tasks.find(x => !x.st && !x.later && WAVE_DIRS.includes(x.dir)) || day.tasks.find(x => !x.st && WAVE_DIRS.includes(x.dir));
+    const end = new Date(day.breakUntil);
+    viewNow.lastId = null;
+    h += `<div class="card next frost brk">${shardSvg}
+      <div class="tag">◌ Перерыв · волна позади</div>
+      <div class="title">Перерыв до ${pad(end.getHours())}:${pad(end.getMinutes())}</div>
+      <div class="brk-clock" id="brk-left">${fmtClock(Math.ceil((day.breakUntil - Date.now()) / 1000))}</div>
+      <p class="small">Голова сейчас раскладывает выученное по полкам. Поешь, пройдись, разомнись, полежи. Только не лента: она перебивает усвоение.</p>
+      ${alt ? `<div class="micro"><small>Можно сейчас — это не учёба</small>${esc(alt.title)} · ${alt.min} мин</div>
+        <button class="btn" data-act="start" data-id="${alt.id}">Сделать это</button>` : ''}
+      <div style="margin-top:10px"><button class="btn ghost" data-act="breakend">Начать следующую волну раньше</button></div>
+      ${nw ? `<div class="small muted" style="margin-top:8px">Следующая волна: ${DIRS[nw.dir].name} — ${esc(nw.title)}</div>` : ''}
+    </div>`;
+  } else if (t) {
     const idx = day.tasks.indexOf(t); const total = day.tasks.length;
     const swap = viewNow.lastId !== t.id; viewNow.lastId = t.id;
     h += `<div class="card next frost ${swap ? 'swap' : ''}">${shardSvg}
@@ -829,6 +866,10 @@ function viewSettings(day) {
   ${bgCard()}
   <div class="card"><h3>Тишина до и после учёбы</h3><p class="small muted">${calmCfg().min} минут ничего не делать перед заданием и после него — чтобы голова была свежей, а информация улеглась. Засчитывается в день, пропуск без штрафа.</p>
     ${['en', 'ja', 'draw'].map(d => `<label class="row small"><input type="checkbox" id="calm-${d}" data-act="calmset" data-id="${d}" ${calmCfg()[d] ? 'checked' : ''}> ${DIRS[d].name}</label>`).join('')}</div>
+  <div class="card"><h3>Волны и перерывы</h3><p class="small muted">После нескольких учебных заданий (английский, японский, рисование) — перерыв, чтобы всё улеглось. В перерыв предлагаю дом или спорт. В тяжёлый день перерыв не дольше 30 минут. Начать раньше можно всегда, без штрафа.</p>
+    <label class="row small"><input type="checkbox" data-wave="on" ${waveCfg().on ? 'checked' : ''}> Включено</label>
+    <div class="grid2"><label class="field"><span>Заданий в волне</span><select data-wave="n">${[2, 3].map(v => `<option value="${v}" ${waveCfg().n === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field"><span>Перерыв</span><select data-wave="min">${[45, 60, 90].map(v => `<option value="${v}" ${waveCfg().min === v ? 'selected' : ''}>${v} мин</option>`).join('')}</select></label></div></div>
   <div class="card"><h3>Зоны дня</h3><p class="small muted">Мягко: сначала предлагаю то, что подходит ко времени. Пропущенное утро не сгорает — просто идёт следующим.</p>
     <div class="grid2"><label class="field"><span>Утро до</span><input type="time" id="z-m" value="${fmtMin(zoneCfg().mEnd)}"></label><label class="field"><span>Вечер с</span><input type="time" id="z-e" value="${fmtMin(zoneCfg().eStart)}"></label></div>
     <button class="btn" data-act="savezones">Сохранить зоны</button></div>
@@ -906,12 +947,19 @@ const A = {
     if (mins >= 1) { (day.calm = day.calm || []).push({ dir: t ? t.dir : null, min: mins, phase: r.phase }); giveFrost(mins * 0.5); }
     S.run = null; S.lastActive = dayKey(); save();
     if (r.phase === 'before' && t) startTask(t);
-    else { render(); toast(mins >= 1 ? `Тишина: ${mins} мин. Информация улеглась.` : 'Хорошо.'); }
+    else { if (day.breakPending) startBreak(day); render(); toast(mins >= 1 ? `Тишина: ${mins} мин. Информация улеглась.` : 'Хорошо.'); }
   },
   calmskip() {
     const r = S.run; if (!r || r.kind !== 'calm') return;
-    const t = today().tasks.find(x => x.id === r.id); S.run = null; save();
-    if (r.phase === 'before' && t) startTask(t); else render();
+    const day = today(); const t = day.tasks.find(x => x.id === r.id); S.run = null; save();
+    if (r.phase === 'before' && t) startTask(t); else { if (day.breakPending) startBreak(day); render(); }
+  },
+  breakend() { const d = today(); d.breakUntil = null; save(); render(); },
+  waveset(el) {
+    const w = waveCfg();
+    if (el.dataset.wave === 'on') w.on = el.checked; else w[el.dataset.wave] = +el.value;
+    if (!w.on) today().breakUntil = null;
+    save();
   },
   nextstep(el) { const t = today().tasks.find(x => x.id === el.dataset.id); if (t && t.step < t.steps.length - 1) { t.step++; save(); render(); } },
   pause() { const r = S.run; if (!r) return; if (r.paused) { r.start = Date.now(); r.paused = false; } else { r.acc = elapsed(); r.paused = true; } save(); render(); },
@@ -946,6 +994,10 @@ const A = {
     if (t.tpl === 'return') unlock('comeback');
     if (day.special === 'hard') unlock('hard-day');
     unlock('first-done');
+    if (waveOn(day) && WAVE_DIRS.includes(t.dir)) {
+      day.waveDone = (day.waveDone || 0) + 1;
+      if (day.waveDone % waveCfg().n === 0) { if (needsCalm(t, day) && !t.calmA) day.breakPending = true; else startBreak(day); }
+    }
     giveFrost(mins * (st === 'done' ? 1 : 0.5) + 5);
     S.lastActive = dayKey();
     checkAch(); payQuests(); save(); closeSheet(); render(); burst(); SFX.done(); buzz([20, 40, 20]);
@@ -1166,6 +1218,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (e.target.id === 's-adult') A.adult(e.target);
   if (e.target.dataset.act === 'calmset') A.calmset(e.target);
+  if (e.target.dataset.wave) A.waveset(e.target);
   if (e.target.id === 'sfx-on') { sfxCfg().on = e.target.checked; save(); SFX.done(); }
   if (e.target.id === 'bg-file' && e.target.files[0]) {
     const f = e.target.files[0];
@@ -1184,7 +1237,7 @@ document.addEventListener('keydown', () => { lastInteract = Date.now(); idleShow
 // Простой: 15 минут без дела, когда очередь не пуста — мягкое предложение на 2 минуты.
 setInterval(() => {
   const d = today();
-  if (document.hidden || S.run || idleShown || !d.checked || !nextTask(d)) return;
+  if (document.hidden || S.run || idleShown || !d.checked || !nextTask(d) || onBreak(d)) return;
   if (nowMin() >= bedtime() - 60) return;
   // план открыт дольше 10 минут — пора в действие
   if (showPlan && Date.now() - planOpenedAt > 10 * 60e3) { idleShown = true; toast('10 минут на план вышли. Пора в действие — первый шаг на 1–2 минуты.', 8000); return; }
