@@ -7,7 +7,7 @@
 const L = {
   bbc: 'https://www.bbc.co.uk/learningenglish/english/features/6-minute-english',
   bc: 'https://learnenglish.britishcouncil.org/',
-  dmvPdf: 'file:///E:/books/DMV/Florida%20Driver%20License%20Handbook%20(FLHSMV).pdf',
+  dmvPdf: 'pc:books/DMV/Florida Driver License Handbook %28FLHSMV%29.pdf', // pc: — открывается сервером на ПК; скобки закодированы
   dmvSite: 'https://www.flhsmv.gov/driver-licenses-id-cards/education-courses/',
   hira: 'https://www.tofugu.com/japanese/learn-hiragana/',
   kata: 'https://www.tofugu.com/japanese/learn-katakana/',
@@ -19,8 +19,8 @@ const L = {
   proko: 'https://www.proko.com/',
   quickposes: 'https://quickposes.com/en/gestures/timed',
   bwf: 'https://www.reddit.com/r/bodyweightfitness/wiki/kb/recommended_routine/',
-  refs: 'file:///E:/1/',
-  books: 'file:///E:/books/',
+  refs: 'pc:refs/',
+  books: 'pc:books/',
 };
 
 /* Направления. weight — вес в проценте дня. adaptive — минуты подстраиваются. */
@@ -171,7 +171,7 @@ const GEN = {
       const [a, b, c] = split(ctx.min, [1, 5, 1]);
       return { tpl: 'draw-copy', title: `Копия мастера: ${artist}`, micro,
         steps: [`Разминка: наброски по 2 мин, количество важнее качества: ${a} мин`,
-          `Копия одной работы из [папки ${artist}](${L.refs}${encodeURIComponent(artist)}) — фокус: ${focus}: ${b} мин`,
+          `Копия одной работы из [папки ${artist}](${L.refs}${artist}) — фокус: ${focus}: ${b} мин`,
           `Разбор: 3 строки «почему так сделано» (${focus}): ${c} мин`],
         why: 'Ты научился рисовать, срисовывая. Копия + разбор = понимаешь, как это устроено.' };
     }

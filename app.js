@@ -22,7 +22,12 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const uid = () => Math.random().toString(36).slice(2, 9);
 const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const md = s => esc(s).replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+// Ссылки «pc:папка/путь» открываются в своей программе через сервер на ПК.
+const md = s => esc(s).replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t, u) => {
+  if (u.startsWith('pc:')) { const [root, ...rest] = u.slice(3).split('/'); return `<a href="#" class="pclink" data-act="openpc" data-root="${root}" data-path="${rest.join('/')}">${t} ⧉</a>`; }
+  return `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+});
+const ON_PC = ['localhost', '127.0.0.1'].includes(location.hostname);
 const fmtMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
 const fmtClock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600); const m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad(m) : pad(m)) + ':' + pad(s % 60); };
 const nowMin = () => { const d = new Date(); let m = d.getHours() * 60 + d.getMinutes(); if (d.getHours() < DAY_START_HOUR) m += 1440; return m; };
@@ -50,6 +55,26 @@ function load() {
 }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* без хранилища — работаем в памяти */ } }
+
+/* Новые настройки (у старых сохранений их нет — подставляем значения по умолчанию). */
+const calmCfg = () => (S.settings.calm = S.settings.calm || { en: true, ja: true, draw: false, min: 15 });
+const zoneCfg = () => (S.settings.zones = S.settings.zones || { mEnd: 12 * 60, eStart: 18 * 60 });
+const rainVol = () => S.settings.rainVol ?? 0.25;
+
+/* Пробный режим: настоящие данные откладываются в сторону и возвращаются при выходе. */
+const TRIAL_KEY = 'nadz.trial.backup';
+const inTrial = () => { try { return localStorage.getItem(TRIAL_KEY) !== null; } catch (e) { return false; } };
+
+/* Мягкие зоны дня: 0 — утро, 1 — день, 2 — вечер. Без дедлайнов: пропущенное утро не сгорает. */
+const ZONES_RU = ['Утро', 'День', 'Вечер'];
+const DIR_ZONE = { en: 0, soroban: 0, ja: 1, sport: 1, base: 1, draw: 2 };
+const HOME_ZONE = { skinAM: 0, machines: 1, cook: 1, recipe: 1, job: 1, tidy: 2, zone: 2, skinPM: 2 };
+function zoneOf(t) {
+  if (t.dir === 'home') return HOME_ZONE[t.home] ?? 1;
+  if (t.tpl === 'return' || t.tpl === 'calm') return 0;
+  return DIR_ZONE[t.dir] ?? 1;
+}
+function zoneNow() { const z = zoneCfg(); const m = nowMin(); return m < z.mEnd ? 0 : m < z.eStart ? 1 : 2; }
 
 let tab = 'now';
 let showPlan = false;
@@ -152,7 +177,7 @@ function buildTasks(key) {
 }
 
 /* ---------- процент, цепочка, порог ---------- */
-const doneMin = day => Math.round(day.tasks.reduce((a, t) => a + t.spent, 0) / 60 + day.pocket.reduce((a, p) => a + p.min, 0) + day.watch.reduce((a, w) => a + w.min, 0));
+const doneMin = day => Math.round(day.tasks.reduce((a, t) => a + t.spent, 0) / 60 + day.pocket.reduce((a, p) => a + p.min, 0) + day.watch.reduce((a, w) => a + w.min, 0) + (day.calm || []).reduce((a, c) => a + c.min, 0));
 function pct(day) {
   if (!day || !day.tasks.length) return 0;
   let tot = 0, got = 0;
@@ -180,7 +205,12 @@ function unlockState(day) {
   return { cls: 'closed', text: `Развлечения пока закрыты · порог ${thr}%` };
 }
 function bedtime(key = dayKey()) { const s = S.settings; return Math.max(s.bedGoal, s.bedStart - 15 * Math.floor(dayN(key) / s.shiftEvery)); }
-const nextTask = day => day.tasks.find(t => !t.st);
+// Следующее дело: сперва то, что подходит к текущей зоне (или осталось с прошлой),
+// потом можно «заранее» из следующих зон, а отложенное «Потом» — в самом конце.
+function nextTask(day) {
+  const open = day.tasks.filter(t => !t.st); const z = zoneNow();
+  return open.find(t => !t.later && zoneOf(t) <= z) || open.find(t => !t.later) || open[0];
+}
 const tone = () => TONES[S.settings.tone] || TONES.friend;
 const dirMin = (day, dir) => day ? Math.round(day.tasks.filter(t => t.dir === dir).reduce((a, t) => a + t.spent, 0) / 60 + day.watch.filter(w => w.dir === dir).reduce((a, w) => a + w.min, 0)) : 0;
 
@@ -272,19 +302,21 @@ function burst() {
     if (alive) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
   })();
 }
-const RAINS = ['sounds/rain-window.ogg', 'sounds/rain-heavy.ogg', 'sounds/rain-nepal.ogg'];
-let rainIdx = -1;
+// Один спокойный звук: остальные шипели. Громкость — ползунок рядом с кнопкой.
+const RAIN_SRC = 'sounds/rain-window.ogg';
+let rainOn = false;
 function toggleRain() {
   const a = document.getElementById('rain');
-  rainIdx = rainIdx + 1 >= RAINS.length ? -1 : rainIdx + 1;
-  if (rainIdx < 0) { a.pause(); toast('Дождь выключен'); }
+  rainOn = !rainOn;
+  if (!rainOn) { a.pause(); }
   else {
-    a.src = RAINS[rainIdx]; a.volume = 0.6;
-    a.onerror = () => { rainIdx = -1; toast('Звуки дождя есть только в версии на ПК'); render(); };
-    a.play().catch(() => {}); toast(`Дождь ${rainIdx + 1} из ${RAINS.length}`);
+    a.src = RAIN_SRC; a.volume = rainVol();
+    a.onerror = () => { rainOn = false; toast('Звуки дождя есть только в версии на ПК'); render(); };
+    a.play().catch(() => {});
   }
   render();
 }
+const rainCtl = () => rainOn ? `<label class="rainvol"><span>☂ Громкость</span><input type="range" id="rain-vol" min="0.02" max="0.8" step="0.02" value="${rainVol()}"></label>` : '';
 
 /* ---------- свой фон (в IndexedDB: файл может быть большим) ---------- */
 const IDB = {
@@ -337,6 +369,13 @@ function startRun(kind, opts) {
   if (kind === 'task') unlock('first-start');
   save(); tab = 'now'; render();
 }
+function startTask(t) {
+  const planned = Math.max(60, Math.min(t.min, t.dir === 'home' || t.min <= S.settings.block + 10 ? t.min : S.settings.block) * 60);
+  startRun('task', { id: t.id, planned });
+}
+// Тишина 15 минут до и после — только для выбранных направлений; в мягком режиме не мешаем.
+const needsCalm = (t, day) => !!calmCfg()[t.dir] && day.special !== 'talk' && day.special !== 'off';
+const calmMin = day => day.special === 'hard' ? 5 : calmCfg().min;
 function tick() {
   if (!S.run) return;
   const e = elapsed(); const r = S.run;
@@ -352,9 +391,10 @@ function tick() {
   if (!r.over && e >= r.planned) {
     r.over = true; r.lastRemind = e; save();
     if (r.kind === 'nap') { chime(4); sheet(napEndHtml()); return; }
+    if (r.kind === 'calm') { chime(1); if (note) note.textContent = '15 минут прошли. Можно дальше.'; return; }
     chime(2); if (note) note.textContent = r.kind === 'task' ? tone().over : 'Время вышло — можно закончить или смотреть дальше.';
   }
-  if (r.over && e - r.lastRemind >= 25 * 60) { r.lastRemind = e; save(); chime(1); toast('Ты в потоке уже долго. Вода, туалет, разомни плечи — и обратно, если хочется.'); }
+  if (r.over && r.kind !== 'calm' && e - r.lastRemind >= 25 * 60) { r.lastRemind = e; save(); chime(1); toast('Ты в потоке уже долго. Вода, туалет, разомни плечи — и обратно, если хочется.'); }
   const bed = bedtime(); const nm = nowMin();
   if (nm >= bed - 60 && !r.bedWarn) { r.bedWarn = true; save(); toast(`До отбоя (${fmtMin(bed)}) меньше часа — пора закругляться.`); }
 }
@@ -363,6 +403,11 @@ setInterval(tick, 1000);
 /* ---------- отрисовка ---------- */
 function render() {
   document.documentElement.dataset.theme = S.settings.theme;
+  document.documentElement.dataset.font = S.settings.font || 'exo';
+  let tb = document.getElementById('trial-bar');
+  if (inTrial() && !tb) { tb = document.createElement('div'); tb.id = 'trial-bar'; tb.innerHTML = 'ПРОБА · всё вернётся при выходе <button class="btn tiny" data-act="trialoff">Выйти</button>'; document.body.prepend(tb); }
+  if (!inTrial() && tb) tb.remove();
+  document.body.classList.toggle('trial', inTrial());
   const day = today();
   document.getElementById('chip-frost').textContent = '❄ ' + S.frost;
   document.getElementById('chip-streak').textContent = '⛓ ' + streak();
@@ -436,10 +481,13 @@ function viewNow(day) {
   if (t) {
     const idx = day.tasks.indexOf(t); const total = day.tasks.length;
     h += `<div class="card next frost">${shardSvg}
-      <div class="tag">◆ ${DIRS[t.dir].name} · ${t.min} мин · ${idx + 1}/${total}</div>
+      <div class="tag">◆ ${DIRS[t.dir].name} · ${t.min} мин · ${ZONES_RU[zoneOf(t)].toLowerCase()} · ${idx + 1}/${total}</div>
+      ${zoneOf(t) > zoneNow() ? `<div class="small" style="margin-top:6px;color:var(--ice-lite)">На ${ZONES_RU[zoneNow()].toLowerCase()} дел больше нет — это можно заранее.</div>` : ''}
       <div class="title">${esc(t.title)}</div>
       <div class="micro"><small>Старт на 1–2 минуты</small>${esc(t.micro)}</div>
       <div class="small muted">Шаг 1 из ${t.steps.length}: ${md(t.steps[0])}</div>
+      ${needsCalm(t, day) && !t.calmB ? `<div class="small" style="margin-top:6px">◌ Перед заданием — ${calmMin(day)} мин тишины, после — ещё ${calmMin(day)}.</div>` : ''}
+      ${t.dir === 'draw' && ON_PC ? '<button class="btn tiny ghost" style="margin-top:8px" data-act="openpc" data-app="csp">⧉ Открыть Clip Studio</button>' : ''}
       <div style="margin-top:14px"><button class="btn primary big" data-act="start" data-id="${t.id}">Начать</button>
       ${t.min > 6 ? `<div class="small" style="margin-top:8px;color:var(--ice-lite)">${esc(T.start)}</div>` : ''}</div>
       <div class="row" style="margin-top:10px">
@@ -459,17 +507,17 @@ function viewNow(day) {
   h += `<div class="quick">
     <button class="btn" data-act="pocket"><span>◧</span>Карманный</button>
     <button class="btn" data-act="watch"><span>▶</span>Смотрю для учёбы</button>
-    <button class="btn" data-act="rain"><span>☂</span>${rainIdx < 0 ? 'Дождь' : 'Дождь вкл'}</button>
+    <button class="btn ${rainOn ? 'sel' : ''}" data-act="rain"><span>☂</span>${rainOn ? 'Дождь вкл' : 'Дождь'}</button>
     <button class="btn" data-act="hard"><span>☁</span>Тяжёлый день</button>
     <button class="btn" data-act="talk"><span>◌</span>Тяжёлый разговор</button>
     <button class="btn" data-act="mood"><span>≈</span>Накрыло</button>
-  </div>
+  </div>${rainCtl()}
   <div class="row"><button class="btn ghost" data-act="plan" style="flex:1">${showPlan ? 'Скрыть план' : 'Весь план на сегодня'}</button><button class="btn ghost" data-act="nap">Хочу спать</button></div>`;
   if (showPlan) {
     h += `<div class="card" style="margin-top:12px"><h3>Очередь</h3>${day.tasks.map(x => `
       <div class="queue-item ${x.st || ''} ${x === t ? 'current' : ''}">
         <div class="dot">${x.st === 'done' ? '✓' : x.st === 'partial' ? '½' : ''}</div>
-        <div><div>${esc(x.title)}</div><div class="meta">${DIRS[x.dir].name} · ${x.min} мин</div>
+        <div><div>${esc(x.title)}</div><div class="meta">${DIRS[x.dir].name} · ${x.min} мин · ${ZONES_RU[zoneOf(x)].toLowerCase()}${x.later ? ' · потом' : ''}</div>
           ${x === t ? `<ol class="steps">${x.steps.map(s => `<li>${md(s)}</li>`).join('')}</ol>` : ''}</div>
         <div class="meta">${x.st ? Math.round(x.spent / 60) + ' мин' : ''}</div>
       </div>`).join('')}
@@ -488,15 +536,35 @@ function noteCard(day) {
     <button class="btn primary" data-act="note">Сохранить</button></div>`;
 }
 
+function viewCalm(day) {
+  const r = S.run; const t = day.tasks.find(x => x.id === r.id);
+  const name = t ? DIRS[t.dir].name.toLowerCase() : 'учёбой';
+  const before = r.phase === 'before';
+  return `<div class="card timer next calm">
+    <div class="tag">◌ Тишина ${before ? 'перед' : 'после'} · ${name}</div>
+    <h2 style="margin:10px 0 4px">${before ? 'Ничего не делай' : 'Дай информации улечься'}</h2>
+    <p class="small" style="opacity:.8">${before ? 'Без телефона, без музыки. Посиди или полежи, просто дыши. Голова очищается перед новым.' : 'Без телефона и без нового. Закрой глаза или смотри в окно. Мозг сейчас сам раскладывает то, что ты узнал.'}</p>
+    <div class="clock" id="clock">--:--</div>
+    <div class="bar"><i id="bar" style="width:0"></i></div>
+    <div class="note" id="tnote">${r.over ? '15 минут прошли. Можно дальше.' : ''}</div>
+    <div class="grid2" style="margin-top:16px">
+      <button class="btn ghost" data-act="calmskip">Не сегодня</button>
+      <button class="btn primary" data-act="calmdone">${before ? 'Дальше: задание' : 'Готово'}</button>
+    </div></div>
+    <p class="small" style="text-align:center;font-weight:600">Тишина засчитывается в день. Пропуск — без штрафа.</p>`;
+}
+
 function viewTimer(day) {
   const r = S.run;
+  if (r.kind === 'calm') return viewCalm(day);
   let title = '', steps = '', sub = '';
   if (r.kind === 'task') {
     const t = day.tasks.find(x => x.id === r.id);
     if (!t) { S.run = null; save(); return viewNow(day); }
     title = t.title; sub = DIRS[t.dir].name;
     steps = `<ol class="steps" style="text-align:left">${t.steps.map((s, i) => `<li class="${i === t.step ? 'cur' : ''}">${md(s)}</li>`).join('')}</ol>
-      ${t.step < t.steps.length - 1 ? `<button class="btn tiny" data-act="nextstep" data-id="${t.id}">Следующий шаг →</button>` : ''}`;
+      ${t.step < t.steps.length - 1 ? `<button class="btn tiny" data-act="nextstep" data-id="${t.id}">Следующий шаг →</button>` : ''}
+      ${t.dir === 'draw' && ON_PC ? '<button class="btn tiny ghost" data-act="openpc" data-app="csp">⧉ Clip Studio</button>' : ''}`;
   } else if (r.kind === 'watch') { title = 'Учебный просмотр'; sub = r.dirName; steps = '<p class="small muted">Shorts и рекомендации — мимо. В конце — одна строка «что понял».</p>'; }
   else if (r.kind === 'nap') { title = 'Короткий сон'; sub = 'будильник через 30 минут'; }
   return `<div class="card timer next">
@@ -511,9 +579,9 @@ function viewTimer(day) {
       <button class="btn primary" data-act="finish">${r.kind === 'nap' ? 'Проснулся' : 'Закончить'}</button>
     </div>
     <div class="row" style="justify-content:center;margin-top:10px">
-      <button class="btn tiny ghost" data-act="rain">${rainIdx < 0 ? '☂ Включить дождь' : '☂ Сменить / выключить'}</button>
+      ${r.kind === 'calm' ? '' : `<button class="btn tiny ghost" data-act="rain">${rainOn ? '☂ Выключить дождь' : '☂ Включить дождь'}</button>`}
       ${r.kind === 'task' ? '<button class="btn tiny ghost" data-act="abort">Отменить без отметки</button>' : ''}
-    </div></div>
+    </div>${r.kind === 'calm' ? '' : rainCtl()}</div>
     <p class="small" style="text-align:center;font-weight:600">В потоке таймер не обрывает работу — только мягко напоминает про воду и перерыв.</p>`;
 }
 
@@ -700,7 +768,15 @@ function viewSettings(day) {
   const offThisWeek = S.dayOffs[weekKey(k)];
   let h = `<h2>Настройки</h2>
   <div class="card"><h3>Тон системы</h3><div class="grid3">${Object.entries(TONES).map(([id, t]) => `<button class="btn ${s.tone === id ? 'sel' : ''}" data-act="tone" data-id="${id}">${esc(t.name)}</button>`).join('')}</div></div>
+  <div class="card"><h3>Шрифт заголовков</h3><div class="grid3">${[['exo', 'Exo 2', "'Exo 2'"], ['rubik', 'Rubik', 'Rubik'], ['oswald', 'Oswald', 'Oswald']].map(([id, n, f]) => `<button class="btn ${(s.font || 'exo') === id ? 'sel' : ''}" style="font-family:${f}" data-act="font" data-id="${id}">${n}</button>`).join('')}</div></div>
   ${bgCard()}
+  <div class="card"><h3>Тишина до и после учёбы</h3><p class="small muted">${calmCfg().min} минут ничего не делать перед заданием и после него — чтобы голова была свежей, а информация улеглась. Засчитывается в день, пропуск без штрафа.</p>
+    ${['en', 'ja', 'draw'].map(d => `<label class="row small"><input type="checkbox" id="calm-${d}" data-act="calmset" data-id="${d}" ${calmCfg()[d] ? 'checked' : ''}> ${DIRS[d].name}</label>`).join('')}</div>
+  <div class="card"><h3>Зоны дня</h3><p class="small muted">Мягко: сначала предлагаю то, что подходит ко времени. Пропущенное утро не сгорает — просто идёт следующим.</p>
+    <div class="grid2"><label class="field"><span>Утро до</span><input type="time" id="z-m" value="${fmtMin(zoneCfg().mEnd)}"></label><label class="field"><span>Вечер с</span><input type="time" id="z-e" value="${fmtMin(zoneCfg().eStart)}"></label></div>
+    <button class="btn" data-act="savezones">Сохранить зоны</button></div>
+  <div class="card"><h3>Пробный режим</h3>${inTrial() ? '<p class="small">Сейчас включён. Всё, что нажимаешь, временно.</p><button class="btn" data-act="trialoff">Выйти и вернуть как было</button>' :
+    '<p class="small muted">Жми что угодно — «Готово», оценки, режимы. При выходе всё вернётся как было до включения. Настоящие дела в пробе тоже исчезнут.</p><button class="btn" data-act="trialon">Включить пробу</button>'}</div>
   <div class="card"><h3>Выходной на этой неделе</h3>${offThisWeek ? `<p class="small">Выбран: ${dateRu(offThisWeek)} (${WD[parseKey(offThisWeek).getDay()]}).</p>` :
     `<p class="small muted">Плавающий: выбираешь сам. Без блокировок, цепочка не рвётся.</p><button class="btn" data-act="dayoff">Сделать сегодня выходным</button>`}</div>
   <div class="card"><h3>Блоки и порог</h3>
@@ -717,7 +793,8 @@ function viewSettings(day) {
   <div class="card"><h3>Дополнительные блокировки</h3><label class="row small"><input type="checkbox" id="s-adult" ${s.adultOptIn ? 'checked' : ''} data-act="adult"> Добавить сайты для взрослых в дневной список блокировки (до порога)</label>
     <p class="small muted">По твоему желанию. Никаких отчётов и подсчётов по этой теме. Заработает в этапе 2.</p></div>
   <div class="card"><h3>Данные</h3><p class="small muted">Всё хранится только на этом устройстве. Никаких отчётов кому-либо.</p>
-    <div class="row"><button class="btn" data-act="export">Скачать копию данных</button><label class="btn">Загрузить копию<input type="file" id="imp" accept=".json" hidden></label></div></div>
+    <div class="row"><button class="btn" data-act="export">Скачать копию данных</button><label class="btn">Загрузить копию<input type="file" id="imp" accept=".json" hidden></label></div>
+    ${inTrial() ? '' : '<hr class="sep"><button class="btn ghost" data-act="reset">Начать с нуля</button>'}</div>
   <div class="card"><h3>Этапы системы</h3><ol class="small"><li>Планировщик (сейчас) ✓</li><li>Режим «Учёба» на Windows — белый список, отбой</li><li>Приложение для Android</li><li>Уровни строгости, фазы, итоговая оценка</li></ol></div>`;
   return h;
 }
@@ -762,9 +839,22 @@ const A = {
     buildTasks(k); closeSheet(); toast('Сегодня выходной. Блокировок нет, цепочка цела. Вечером — рефлексия недели.'); render();
   },
   start(el) {
-    const t = today().tasks.find(x => x.id === el.dataset.id); if (!t) return;
-    const planned = Math.max(60, Math.min(t.min, t.dir === 'home' || t.min <= S.settings.block + 10 ? t.min : S.settings.block) * 60);
-    startRun('task', { id: t.id, planned });
+    const day = today(); const t = day.tasks.find(x => x.id === el.dataset.id); if (!t) return;
+    if (needsCalm(t, day) && !t.calmB) { t.calmB = true; startRun('calm', { id: t.id, phase: 'before', planned: calmMin(day) * 60 }); return; }
+    startTask(t);
+  },
+  calmdone() {
+    const r = S.run; if (!r || r.kind !== 'calm') return;
+    const mins = Math.round(elapsed() / 60); const day = today(); const t = day.tasks.find(x => x.id === r.id);
+    if (mins >= 1) { (day.calm = day.calm || []).push({ dir: t ? t.dir : null, min: mins, phase: r.phase }); giveFrost(mins * 0.5); }
+    S.run = null; S.lastActive = dayKey(); save();
+    if (r.phase === 'before' && t) startTask(t);
+    else { render(); toast(mins >= 1 ? `Тишина: ${mins} мин. Информация улеглась.` : 'Хорошо.'); }
+  },
+  calmskip() {
+    const r = S.run; if (!r || r.kind !== 'calm') return;
+    const t = today().tasks.find(x => x.id === r.id); S.run = null; save();
+    if (r.phase === 'before' && t) startTask(t); else render();
   },
   nextstep(el) { const t = today().tasks.find(x => x.id === el.dataset.id); if (t && t.step < t.steps.length - 1) { t.step++; save(); render(); } },
   pause() { const r = S.run; if (!r) return; if (r.paused) { r.start = Date.now(); r.paused = false; } else { r.acc = elapsed(); r.paused = true; } save(); render(); },
@@ -808,6 +898,7 @@ const A = {
     else if (b && a > b) msg += ` · ${DIRS[t.dir].name}: сегодня ${a} мин, вчера было ${b}`;
     toast(msg);
     if (t.tpl === 'sport-test') setTimeout(() => A.sporttest(), 600);
+    else if (needsCalm(t, day) && !t.calmA) { t.calmA = true; startRun('calm', { id: t.id, phase: 'after', planned: calmMin(day) * 60 }); }
   },
   harder(el) { const t = today().tasks.find(x => x.id === el.dataset.id); if (!t) return; adapt(t.dir, 0.15); if (DIRS[t.dir].adaptive) t.min = minutesFor(t.dir, today()); save(); toast('Запомнил: в следующий раз чуть больше.'); render(); },
   easier(el) {
@@ -823,7 +914,53 @@ const A = {
     day.tasks[i] = genTask('sport', day, dayKey(), { kneeLight: true }); save(); render();
     toast('Колено важнее цифр. Если боль, отёк или нестабильность держатся — свяжись с врачом или физиотерапевтом.', 7000);
   },
-  later(el) { const day = today(); const i = day.tasks.findIndex(x => x.id === el.dataset.id); if (i < 0) return; const [t] = day.tasks.splice(i, 1); day.tasks.push(t); save(); render(); },
+  later(el) { const day = today(); const i = day.tasks.findIndex(x => x.id === el.dataset.id); if (i < 0) return; const [t] = day.tasks.splice(i, 1); t.later = true; day.tasks.push(t); save(); render(); },
+  async openpc(el) {
+    if (!ON_PC) { toast('Это открывается только в версии на ПК.'); return; }
+    const body = el.dataset.app ? { app: el.dataset.app } : { root: el.dataset.root, path: decodeURIComponent(el.dataset.path || '') };
+    try {
+      const r = await fetch('/open', { method: 'POST', headers: { 'X-Nadz': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      toast(r.ok ? 'Открываю…' : r.status === 404 ? 'Не нашёл этот файл или папку.' : 'Не получилось открыть.');
+    } catch (e) { toast('Сервер не отвечает. Запусти Надзиратель через ярлык.'); }
+  },
+  trialon() {
+    if (S.run) { toast('Сначала заверши таймер.'); return; }
+    try { localStorage.setItem(TRIAL_KEY, localStorage.getItem(KEY) || ''); } catch (e) { toast('Браузер не дал сохранить копию.'); return; }
+    render(); toast('Пробный режим включён. Жми что угодно — при выходе всё вернётся.', 6000);
+  },
+  trialoff() {
+    sheet(`<h2>Выйти из пробного режима?</h2><p class="small">Всё, что ты нажимал в пробе, исчезнет. Вернётся состояние, которое было до включения.</p>
+      <button class="btn primary big" data-act="trialoffgo">Выйти и вернуть как было</button><button class="btn ghost" style="width:100%;margin-top:8px" data-act="close">Остаться в пробе</button>`);
+  },
+  trialoffgo() {
+    try {
+      const raw = localStorage.getItem(TRIAL_KEY);
+      if (raw) localStorage.setItem(KEY, raw); else localStorage.removeItem(KEY);
+      localStorage.removeItem(TRIAL_KEY);
+    } catch (e) { /* ничего */ }
+    location.reload();
+  },
+  reset() {
+    sheet(`<h2>Начать с нуля?</h2><p class="small">Сотрутся дни, иней, уровни, достижения и настройки. Фон останется. Перед сбросом скачаю копию данных — на случай, если передумаешь.</p>
+      <button class="btn big" data-act="reset2">Да, дальше</button><button class="btn ghost" style="width:100%;margin-top:8px" data-act="close">Нет</button>`);
+  },
+  reset2() {
+    sheet(`<h2>Точно?</h2><p class="small">Это последнее подтверждение. Копия скачается автоматически.</p>
+      <button class="btn primary big" data-act="resetgo">Стереть и начать с нуля</button><button class="btn ghost" style="width:100%;margin-top:8px" data-act="close">Передумал</button>`);
+  },
+  resetgo() {
+    A.export();
+    const bg = S.settings.bg; S = freshState(); if (bg) S.settings.bg = bg; save();
+    setTimeout(() => location.reload(), 800);
+  },
+  savezones() {
+    const toMin = id => { const [h, m] = (document.getElementById(id).value || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+    const z = zoneCfg(); const a = toMin('z-m'), b = toMin('z-e');
+    if (!(a > DAY_START_HOUR * 60 && b > a)) { toast('Утро должно закончиться раньше, чем начнётся вечер.'); return; }
+    z.mEnd = a; z.eStart = b; save(); render(); toast('Зоны сохранены.');
+  },
+  calmset(el) { const c = calmCfg(); c[el.dataset.id] = el.checked; save(); },
+  font(el) { S.settings.font = el.dataset.id; save(); render(); },
   plan() {
     showPlan = !showPlan;
     if (showPlan) planOpenedAt = Date.now(); else { const d = today(); d.thinkSec = (d.thinkSec || 0) + (Date.now() - planOpenedAt) / 1000; save(); }
@@ -961,9 +1098,11 @@ document.addEventListener('input', e => {
   const b = bgCfg();
   if (e.target.id === 'bg-tint') { b.tint = +e.target.value; bgVars(); save(); }
   if (e.target.id === 'bg-blur') { b.blur = +e.target.value; bgVars(); save(); }
+  if (e.target.id === 'rain-vol') { S.settings.rainVol = +e.target.value; document.getElementById('rain').volume = rainVol(); save(); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 's-adult') A.adult(e.target);
+  if (e.target.dataset.act === 'calmset') A.calmset(e.target);
   if (e.target.id === 'bg-file' && e.target.files[0]) {
     const f = e.target.files[0];
     if (!/^(image|video)\//.test(f.type)) { toast('Нужна картинка или видео.'); return; }

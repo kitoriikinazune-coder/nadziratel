@@ -66,7 +66,7 @@ body.has-bg #frost-bg { opacity: var(--bg-tint, .55); }
 .bg-preview video { width: 100%; height: 100%; object-fit: cover; }
 #fx { position: fixed; inset: 0; pointer-events: none; z-index: 60; width: 100%; height: 100%; }
 
-h1, h2, h3, .display { font-family: Oswald, "Arial Narrow", sans-serif; text-transform: uppercase; letter-spacing: .02em; }
+h1, h2, h3, .display { font-family: var(--display); text-transform: uppercase; letter-spacing: .02em; }
 h2 { font-size: 26px; font-weight: 700; margin: 20px 0 12px; line-height: 1.05; }
 h3 { font-size: 14px; font-weight: 700; margin: 0 0 10px; letter-spacing: .1em; }
 a { color: var(--ice); font-weight: 700; }
@@ -90,7 +90,7 @@ a { color: var(--ice); font-weight: 700; }
 .hsub .brand-mark { color: var(--ice-lite); }
 .top-right { display: flex; gap: 8px; padding: 12px 14px 0 0; }
 .chip {
-  font-family: Oswald, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: .04em;
+  font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: .04em;
   background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px;
   padding: 3px 10px; box-shadow: 3px 3px 0 var(--ink); white-space: nowrap; transform: rotate(-2deg);
 }
@@ -110,7 +110,7 @@ a { color: var(--ice); font-weight: 700; }
 }
 .tabs button {
   background: none; border: 0; color: #8f897b; font: inherit; cursor: pointer;
-  font-family: Oswald, sans-serif; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  font-family: var(--display); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 6px;
 }
 .tabs button span { font-size: 17px; line-height: 1; }
@@ -156,7 +156,7 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
 }
 .btn.primary:hover { background: #24262b; }
 .btn.big {
-  width: 100%; padding: 15px 22px; font-family: Oswald, sans-serif; font-size: 19px; text-transform: uppercase; letter-spacing: .05em;
+  width: 100%; padding: 15px 22px; font-family: var(--display); font-size: 19px; text-transform: uppercase; letter-spacing: .05em;
   clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   box-shadow: none; border: 0;
 }
@@ -173,7 +173,7 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
 .bigday { position: relative; font-family: "Playfair Display", Georgia, serif; font-weight: 900; font-size: 116px; line-height: .78; letter-spacing: -.04em; padding-bottom: 10px; }
 .bigday .mon { position: absolute; right: -34px; bottom: -6px; font-family: "Marck Script", cursive; font-weight: 400; font-size: 36px; color: var(--red); letter-spacing: 0; transform: rotate(-8deg); }
 .hero > div:last-child { padding: 0 64px 0 40px; position: relative; z-index: 1; }
-.hello { font-family: Oswald, sans-serif; font-weight: 700; font-size: 24px; text-transform: uppercase; line-height: 1.08; margin: 0 0 6px; }
+.hello { font-family: var(--display); font-weight: 700; font-size: 24px; text-transform: uppercase; line-height: 1.08; margin: 0 0 6px; }
 .phase { font-size: 13px; font-weight: 600; opacity: .85; }
 .sparkles { position: absolute; right: -6px; top: -14px; width: 84px; height: 84px; pointer-events: none; }
 .sparkles path { fill: var(--paper); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; transform-box: fill-box; transform-origin: center; animation: twinkle 3s ease-in-out infinite; }
@@ -182,8 +182,8 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
 
 .status-strip { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
 .ring { width: 84px; height: 84px; }
-.ring text { font-family: Oswald, sans-serif; font-weight: 700; fill: var(--ink); }
-.unlock { font-family: Oswald, sans-serif; font-weight: 700; font-size: 17px; text-transform: uppercase; line-height: 1.15; margin-bottom: 4px; }
+.ring text { font-family: var(--display); font-weight: 700; fill: var(--ink); }
+.unlock { font-family: var(--display); font-weight: 700; font-size: 17px; text-transform: uppercase; line-height: 1.15; margin-bottom: 4px; }
 .unlock.closed { color: var(--ink); }
 .unlock.limited { color: var(--red); }
 .unlock.open { color: var(--ok); }
@@ -199,8 +199,8 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
   background: radial-gradient(circle at 5px 0, var(--bg) 3px, transparent 3.5px) repeat-x; background-size: 10px 6px;
 }
 .mday { flex: 0 0 auto; min-width: 40px; text-align: center; padding: 3px 3px 4px; border-radius: 6px; position: relative; }
-.mday i { display: block; font-style: normal; font-family: Oswald, sans-serif; font-size: 10px; font-weight: 700; letter-spacing: .06em; color: #a9a294; }
-.mday b { display: block; font-family: Oswald, sans-serif; font-size: 24px; font-weight: 700; line-height: 1; }
+.mday i { display: block; font-style: normal; font-family: var(--display); font-size: 10px; font-weight: 700; letter-spacing: .06em; color: #a9a294; }
+.mday b { display: block; font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1; }
 .mday.we b, .mday.we i { color: var(--ice-lite); }
 .mday.fut { opacity: .38; }
 .mday.on::after { content: "✦"; position: absolute; top: -6px; right: 0; font-size: 12px; color: var(--ice-lite); }
@@ -224,10 +224,10 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
   -webkit-mask-image: linear-gradient(to left, #000, transparent); mask-image: linear-gradient(to left, #000, transparent);
 }
 .next a { color: var(--ice-lite); }
-.next .tag { display: inline-block; font-family: Oswald, sans-serif; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--ice-lite); color: var(--ink); padding: 2px 12px 2px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
-.next .title { position: relative; font-family: Oswald, sans-serif; text-transform: uppercase; font-size: 30px; font-weight: 700; margin: 10px 0 6px; line-height: 1.05; }
+.next .tag { display: inline-block; font-family: var(--display); font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--ice-lite); color: var(--ink); padding: 2px 12px 2px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.next .title { position: relative; font-family: var(--display); text-transform: uppercase; font-size: 30px; font-weight: 700; margin: 10px 0 6px; line-height: 1.05; }
 .next .micro { position: relative; margin: 14px 0; padding: 12px 14px; font-weight: 700; background: var(--paper); color: var(--ink); border-left: 6px solid var(--red); }
-.next .micro small { display: block; color: var(--red); font-family: Oswald, sans-serif; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; margin-bottom: 2px; }
+.next .micro small { display: block; color: var(--red); font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: 12px; margin-bottom: 2px; }
 .next .why { font-size: 13px; color: #a9a294; margin-top: 12px; }
 .next .japan { font-size: 13px; color: var(--ice-lite); margin-top: 6px; }
 .next .btn.big.primary { background: linear-gradient(90deg, var(--paper) 0 calc(100% - 60px), var(--ice-lite) calc(100% - 60px)); color: var(--ink); }
@@ -238,7 +238,7 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
 .next .shard path:nth-child(2) { animation-delay: 1s; }
 
 .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
-.quick .btn { font-size: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-family: Oswald, sans-serif; text-transform: uppercase; letter-spacing: .03em; }
+.quick .btn { font-size: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-family: var(--display); text-transform: uppercase; letter-spacing: .03em; }
 .quick .btn span { font-size: 19px; }
 .quick .btn:nth-child(odd) { transform: rotate(-.6deg); } .quick .btn:nth-child(even) { transform: rotate(.6deg); }
 .quick .btn:active { transform: translate(3px, 3px); }
@@ -268,7 +268,7 @@ main .card:nth-child(2) { animation-delay: .03s; } main .card:nth-child(3) { ani
 .timer .note { position: relative; min-height: 22px; color: var(--paper); font-weight: 600; }
 .timer .steps { position: relative; }
 .timer .steps li.cur { color: var(--ice-lite); }
-.timer .grid2 .btn { font-family: Oswald, sans-serif; text-transform: uppercase; font-size: 17px; }
+.timer .grid2 .btn { font-family: var(--display); text-transform: uppercase; font-size: 17px; }
 .timer .grid2 .btn:not(.primary) { background: transparent; color: var(--paper); border-color: var(--paper); box-shadow: none; }
 .timer .grid2 .btn.primary { background: var(--ice-lite); color: var(--ink); box-shadow: 4px 4px 0 var(--paper); }
 .timer .tag { position: relative; }
@@ -317,11 +317,11 @@ input:focus, textarea:focus, select:focus { outline: 3px solid var(--ice); outli
 /* ===== Кристаллы: карточки персонажей ===== */
 .crystal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .crystal { text-align: center; padding: 12px 10px 14px; overflow: hidden; }
-.crystal::before { content: attr(data-code); position: absolute; left: 8px; top: 4px; font-family: Oswald, sans-serif; font-weight: 700; font-size: 34px; color: rgba(17,18,20,.08); }
+.crystal::before { content: attr(data-code); position: absolute; left: 8px; top: 4px; font-family: var(--display); font-weight: 700; font-size: 34px; color: rgba(17,18,20,.08); }
 .crystal svg { position: relative; width: 116px; height: 128px; animation: float 4.5s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-5px) rotate(1.5deg); } }
-.crystal .lvl { font-family: Oswald, sans-serif; text-transform: uppercase; font-weight: 700; font-size: 17px; }
-.crystal .lvnum { display: inline-block; margin-top: 4px; background: var(--ink); color: var(--paper); font-family: Oswald, sans-serif; font-weight: 700; font-size: 13px; padding: 1px 10px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.crystal .lvl { font-family: var(--display); text-transform: uppercase; font-weight: 700; font-size: 17px; }
+.crystal .lvnum { display: inline-block; margin-top: 4px; background: var(--ink); color: var(--paper); font-family: var(--display); font-weight: 700; font-size: 13px; padding: 1px 10px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
 .xpbar { height: 9px; background: var(--paper2); border: 2px solid var(--ink); overflow: hidden; margin-top: 8px; transform: skewX(-18deg); }
 .xpbar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--ice) 0 8px, var(--ink) 8px 10px); }
 .ach { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
@@ -336,7 +336,7 @@ input:focus, textarea:focus, select:focus { outline: 3px solid var(--ice); outli
 
 /* ===== Рост ===== */
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
-.cal div { aspect-ratio: 1; border: 2px solid var(--ink); border-radius: 3px; display: grid; place-items: center; font-family: Oswald, sans-serif; font-size: 13px; font-weight: 700; color: var(--muted); }
+.cal div { aspect-ratio: 1; border: 2px solid var(--ink); border-radius: 3px; display: grid; place-items: center; font-family: var(--display); font-size: 13px; font-weight: 700; color: var(--muted); }
 .cal div.on { background: var(--ink); color: var(--paper); }
 .cal div.on::after { content: "✦"; position: absolute; }
 .cal div { position: relative; }
@@ -347,9 +347,9 @@ input:focus, textarea:focus, select:focus { outline: 3px solid var(--ice); outli
 .chart .ln { fill: none; stroke: var(--ink); stroke-width: 3; }
 .chart .ar { fill: color-mix(in srgb, var(--ice) 30%, transparent); }
 .chart .ax { stroke: var(--ink); stroke-width: 1.5; }
-.chart text { fill: var(--muted); font-size: 10px; font-family: Oswald, sans-serif; }
+.chart text { fill: var(--muted); font-size: 10px; font-family: var(--display); }
 .chart circle { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
-.stat { font-family: Oswald, sans-serif; font-weight: 700; font-size: 32px; line-height: 1; }
+.stat { font-family: var(--display); font-weight: 700; font-size: 32px; line-height: 1; }
 .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
 table td { padding: 3px 4px; }
 
@@ -384,3 +384,26 @@ details summary { cursor: pointer; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Шрифт заголовков: выбирается в настройках. У Exo 2 и Rubik загружен только курсив — он и есть «плакатный» наклон. */
+:root { --display: "Exo 2", Oswald, sans-serif; }
+[data-font="rubik"] { --display: Rubik, Oswald, sans-serif; }
+[data-font="oswald"] { --display: Oswald, "Arial Narrow", sans-serif; }
+[data-font="exo"] .next .title, [data-font="rubik"] .next .title { font-size: 26px; }
+[data-font="exo"] .hello, [data-font="rubik"] .hello { font-size: 21px; }
+
+/* Громкость дождя */
+.rainvol { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 6px 12px; background: var(--paper); color: var(--ink); border: 2.5px solid var(--ink); font-family: var(--display); font-size: 13px; text-transform: uppercase; }
+.rainvol input { flex: 1; accent-color: var(--ice); }
+
+/* Ссылки на файлы с ПК */
+a.pclink { font-weight: 700; }
+
+/* Экран тишины: тёмный и спокойный */
+.timer.calm { background: #0b0c0f; }
+.timer.calm .clock { opacity: .55; }
+.timer.calm .bar i { background: #3b4450; }
+
+/* Пробный режим */
+#trial-bar { position: sticky; top: 0; z-index: 50; display: flex; justify-content: center; align-items: center; gap: 10px; padding: 6px 10px; background: #f2c94c; color: #111214; border-bottom: 2.5px solid #111214; font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .06em; }
+#trial-bar .btn { padding: 3px 10px; }body.trial .top { top: 34px; }
