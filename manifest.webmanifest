@@ -1,0 +1,14 @@
+{
+  "name": "Надзиратель",
+  "short_name": "Надзиратель",
+  "description": "Следующий шаг, очередь дел и рост навыков",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06111c",
+  "theme_color": "#06111c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
