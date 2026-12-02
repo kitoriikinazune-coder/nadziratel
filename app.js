@@ -272,6 +272,60 @@ function chime(times = 1) {
     }
   } catch (e) { /* без звука */ }
 }
+/* Приятные звуки интерфейса: синтез прямо в браузере, без файлов.
+   Звучат только на осмысленные действия; во время тишины — молчат. */
+const sfxCfg = () => (S.settings.sfx = S.settings.sfx || { on: true, vol: 0.5 });
+function tone_(f, t0, dur, { type = 'sine', gain = 0.2, to = null, attack = 0.005 } = {}) {
+  const o = actx.createOscillator(); const g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t0); if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  const v = gain * sfxCfg().vol;
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const SFX = {
+  ok() { if (!sfxCfg().on || (S.run && S.run.kind === 'calm')) return false; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return true; } catch (e) { return false; } },
+  click() { if (!this.ok()) return; const t = actx.currentTime; tone_(1900, t, 0.035, { type: 'triangle', gain: 0.09, to: 1200, attack: 0.002 }); },
+  start() { if (!this.ok()) return; const t = actx.currentTime; [523, 659, 784].forEach((f, i) => tone_(f, t + i * 0.07, 0.22, { type: 'triangle', gain: 0.12 })); },
+  done() { // льдинка о стекло
+    if (!this.ok()) return; const t = actx.currentTime;
+    [[1568, 0], [2093, 0.09], [2637, 0.18], [3136, 0.3]].forEach(([f, d]) => tone_(f, t + d, 0.9, { gain: 0.11 }));
+    tone_(4186, t + 0.3, 0.5, { gain: 0.04 });
+  },
+  tick() { if (!this.ok()) return; tone_(2600 + Math.random() * 500, actx.currentTime, 0.03, { type: 'sine', gain: 0.05, attack: 0.001 }); },
+  level() {
+    if (!this.ok()) return; const t = actx.currentTime;
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone_(f, t + i * 0.09, 1.2, { type: 'triangle', gain: 0.1 }));
+    [1047, 1319, 1568].forEach(f => tone_(f, t + 0.6, 1.6, { gain: 0.07 }));
+  },
+};
+// Вибрация на телефоне (Android); на ПК просто ничего не делает.
+const buzz = p => { try { if (sfxCfg().on && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* нет */ } };
+const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Иней набегает по числу, с тихим «тик-тик». */
+let shownFrost = null;
+function frostChip() {
+  const el = document.getElementById('chip-frost'); if (!el) return;
+  if (shownFrost === null || calmMotion() || S.frost < shownFrost) { shownFrost = S.frost; el.textContent = '❄ ' + S.frost; return; }
+  if (shownFrost === S.frost || frostChip.busy) return;
+  frostChip.busy = true; el.classList.add('gain');
+  const from = shownFrost, to = S.frost, steps = Math.min(12, to - from); let i = 0;
+  const iv = setInterval(() => {
+    i++; shownFrost = i >= steps ? to : Math.round(from + (to - from) * i / steps); el.textContent = '❄ ' + shownFrost; SFX.tick();
+    if (i >= steps) { clearInterval(iv); frostChip.busy = false; el.classList.remove('gain'); if (shownFrost !== S.frost) frostChip(); }
+  }, 70);
+}
+
+/* Новый уровень кристалла — отдельное окно с ожившей эмблемой. */
+function levelUp(dir, L) {
+  SFX.level(); buzz([30, 60, 30, 60, 80]);
+  const tierUp = tierOf(L) !== tierOf(L - 1);
+  setTimeout(() => (document.getElementById('toast').hidden = true, sheet(`<div class="lvup"><div class="lvup-em">${emblemSvg(dir, L)}</div>
+    <h2>${DIRS[dir].name}: уровень ${L}</h2>
+    <p class="small">${tierUp ? `Новая ступень — <b>${TIERS[tierOf(L)]}</b>. Эмблема выросла.` : 'Кристалл стал крепче. Это всё — твои минуты.'}</p>
+    <button class="btn primary big" data-act="close">Дальше</button></div>`)), 2000);
+}
+
 function burst() {
   const c = document.getElementById('fx'); const ctx = c.getContext('2d');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -366,7 +420,7 @@ function startRun(kind, opts) {
   if (S.run) return toast('Сначала заверши текущий таймер');
   S.run = { kind, start: Date.now(), acc: 0, paused: false, five: false, over: false, lastRemind: 0, ...opts };
   const day = today(); S.lastActive = dayKey();
-  if (kind === 'task') unlock('first-start');
+  if (kind === 'task') { unlock('first-start'); SFX.start(); buzz(15); }
   save(); tab = 'now'; render();
 }
 function startTask(t) {
@@ -409,13 +463,13 @@ function render() {
   if (!inTrial() && tb) tb.remove();
   document.body.classList.toggle('trial', inTrial());
   const day = today();
-  document.getElementById('chip-frost').textContent = '❄ ' + S.frost;
+  frostChip();
   document.getElementById('chip-streak').textContent = '⛓ ' + streak();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const v = document.getElementById('view');
   v.innerHTML = ({ now: viewNow, crystals: viewCrystals, growth: viewGrowth, diary: viewDiary, settings: viewSettings }[tab])(day);
   if (render.lastTab !== tab) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); render.lastTab = tab; }
-  else v.querySelectorAll('.card').forEach(c => { c.style.animation = 'none'; });
+  else v.querySelectorAll('.card:not(.swap)').forEach(c => { c.style.animation = 'none'; });
   const ms = document.getElementById('mstrip'); const td = ms && ms.querySelector('.today');
   if (td) ms.scrollLeft = td.offsetLeft - ms.clientWidth / 2 + td.clientWidth / 2;
   headerTick();
@@ -480,7 +534,8 @@ function viewNow(day) {
   const t = nextTask(day);
   if (t) {
     const idx = day.tasks.indexOf(t); const total = day.tasks.length;
-    h += `<div class="card next frost">${shardSvg}
+    const swap = viewNow.lastId !== t.id; viewNow.lastId = t.id;
+    h += `<div class="card next frost ${swap ? 'swap' : ''}">${shardSvg}
       <div class="tag">◆ ${DIRS[t.dir].name} · ${t.min} мин · ${ZONES_RU[zoneOf(t)].toLowerCase()} · ${idx + 1}/${total}</div>
       ${zoneOf(t) > zoneNow() ? `<div class="small" style="margin-top:6px;color:var(--ice-lite)">На ${ZONES_RU[zoneNow()].toLowerCase()} дел больше нет — это можно заранее.</div>` : ''}
       <div class="title">${esc(t.title)}</div>
@@ -769,6 +824,8 @@ function viewSettings(day) {
   let h = `<h2>Настройки</h2>
   <div class="card"><h3>Тон системы</h3><div class="grid3">${Object.entries(TONES).map(([id, t]) => `<button class="btn ${s.tone === id ? 'sel' : ''}" data-act="tone" data-id="${id}">${esc(t.name)}</button>`).join('')}</div></div>
   <div class="card"><h3>Шрифт заголовков</h3><div class="grid3">${[['exo', 'Exo 2', "'Exo 2'"], ['rubik', 'Rubik', 'Rubik'], ['oswald', 'Oswald', 'Oswald']].map(([id, n, f]) => `<button class="btn ${(s.font || 'exo') === id ? 'sel' : ''}" style="font-family:${f}" data-act="font" data-id="${id}">${n}</button>`).join('')}</div></div>
+  <div class="card"><h3>Звуки и вибрация</h3><label class="row small"><input type="checkbox" id="sfx-on" ${sfxCfg().on ? 'checked' : ''}> Тихие щелчки, звон за «Готово», вибрация на телефоне</label>
+    <label class="field"><span>Громкость</span><input type="range" id="sfx-vol" min="0.1" max="1" step="0.05" value="${sfxCfg().vol}"></label></div>
   ${bgCard()}
   <div class="card"><h3>Тишина до и после учёбы</h3><p class="small muted">${calmCfg().min} минут ничего не делать перед заданием и после него — чтобы голова была свежей, а информация улеглась. Засчитывается в день, пропуск без штрафа.</p>
     ${['en', 'ja', 'draw'].map(d => `<label class="row small"><input type="checkbox" id="calm-${d}" data-act="calmset" data-id="${d}" ${calmCfg()[d] ? 'checked' : ''}> ${DIRS[d].name}</label>`).join('')}</div>
@@ -877,7 +934,7 @@ const A = {
     const e = elapsed(); const mins = Math.max(1, Math.round(e / 60));
     if (e > (S.run?.planned || 1e9) + 60) unlock('flow');
     t.spent += e; t.st = st; t.rate = feel; S.run = null;
-    S.xp[t.dir] += mins;
+    const L0 = level(S.xp[t.dir]).L; S.xp[t.dir] += mins; const L1 = level(S.xp[t.dir]).L;
     if (DIRS[t.dir].adaptive && !day.special && t.tpl !== 'sport-test' && t.tpl !== 'draw-test') {
       adapt(t.dir, st === 'partial' ? -0.10 : feel === 'easy' ? 0.15 : feel === 'normal' ? 0.07 : 0);
     }
@@ -891,7 +948,8 @@ const A = {
     unlock('first-done');
     giveFrost(mins * (st === 'done' ? 1 : 0.5) + 5);
     S.lastActive = dayKey();
-    checkAch(); payQuests(); save(); closeSheet(); render(); burst();
+    checkAch(); payQuests(); save(); closeSheet(); render(); burst(); SFX.done(); buzz([20, 40, 20]);
+    if (L1 > L0) levelUp(t.dir, L1);
     const y = S.days[addDays(dayKey(), -1)]; const a = dirMin(day, t.dir), b = dirMin(y, t.dir);
     let msg = `${tone().done} +${Math.round(mins * (st === 'done' ? 1 : 0.5) + 5)} ❄`;
     if (t.tpl === 'ja-kana') msg += ` · Кана: уже ${S.kana.h + S.kana.k} знаков`;
@@ -1088,21 +1146,27 @@ document.addEventListener('click', e => {
   const tb = e.target.closest('#tabs button');
   if (tb) {
     if (showPlan && tab === 'now') A.plan();
-    tab = tb.dataset.tab; window.scrollTo(0, 0); render(); return;
+    SFX.click(); tab = tb.dataset.tab; window.scrollTo(0, 0); render(); return;
   }
   if (e.target.id === 'sheet-wrap' && !(S.run && S.run.kind === 'nap')) { closeSheet(); return; }
   const el = e.target.closest('[data-act]');
-  if (el && A[el.dataset.act] && el.tagName !== 'INPUT') { e.preventDefault(); A[el.dataset.act](el); }
+  if (el && A[el.dataset.act] && el.tagName !== 'INPUT') {
+    e.preventDefault();
+    if (!['start', 'rate', 'calmdone'].includes(el.dataset.act)) SFX.click();
+    A[el.dataset.act](el);
+  } else if (e.target.closest('.btn, #tabs button')) SFX.click();
 });
 document.addEventListener('input', e => {
   const b = bgCfg();
   if (e.target.id === 'bg-tint') { b.tint = +e.target.value; bgVars(); save(); }
   if (e.target.id === 'bg-blur') { b.blur = +e.target.value; bgVars(); save(); }
+  if (e.target.id === 'sfx-vol') { sfxCfg().vol = +e.target.value; save(); SFX.tick(); }
   if (e.target.id === 'rain-vol') { S.settings.rainVol = +e.target.value; document.getElementById('rain').volume = rainVol(); save(); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 's-adult') A.adult(e.target);
   if (e.target.dataset.act === 'calmset') A.calmset(e.target);
+  if (e.target.id === 'sfx-on') { sfxCfg().on = e.target.checked; save(); SFX.done(); }
   if (e.target.id === 'bg-file' && e.target.files[0]) {
     const f = e.target.files[0];
     if (!/^(image|video)\//.test(f.type)) { toast('Нужна картинка или видео.'); return; }
