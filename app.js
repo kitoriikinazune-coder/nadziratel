@@ -39,8 +39,8 @@ function freshState() {
   return {
     v: 1, start: dayKey(), lastActive: null,
     settings: { tone: 'friend', block: 25, threshold: 70, theme: 'glacier', bedStart: 1530, bedGoal: 1395, shiftEvery: 4, adultOptIn: false, subEn: 0, subJa: 0 },
-    dirs: { en: { goal: 60, cur: 30 }, ja: { goal: 40, cur: 20 }, draw: { goal: 90, cur: 45 }, sport: { goal: 40, cur: 20 }, soroban: { goal: 5, cur: 5 }, base: { goal: 7, cur: 7 }, home: { goal: 0, cur: 0 } },
-    xp: { en: 0, ja: 0, draw: 0, sport: 0, soroban: 0, base: 0, home: 0 },
+    dirs: { en: { goal: 60, cur: 30 }, ja: { goal: 40, cur: 20 }, draw: { goal: 90, cur: 45 }, sport: { goal: 40, cur: 20 }, soroban: { goal: 5, cur: 5 }, base: { goal: 7, cur: 7 }, home: { goal: 0, cur: 0 }, life: { goal: 15, cur: 15 } },
+    xp: { en: 0, ja: 0, draw: 0, sport: 0, soroban: 0, base: 0, home: 0, life: 0 },
     kana: { h: 0, k: 0 },
     counters: { copies: 0, sport: 0, pocket: 0, recipes: 0, notes: 0, reflections: 0, watch: 0 },
     frost: 0, frostTotal: 0,
@@ -54,6 +54,9 @@ function load() {
   return freshState();
 }
 let S = load();
+/* Старые сохранения: добавляем направления, появившиеся позже. */
+S.dirs.life = S.dirs.life || { goal: 15, cur: 15 };
+if (S.xp.life === undefined) S.xp.life = 0;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* без хранилища — работаем в памяти */ } }
 
 /* Новые настройки (у старых сохранений их нет — подставляем значения по умолчанию). */
@@ -67,7 +70,7 @@ const inTrial = () => { try { return localStorage.getItem(TRIAL_KEY) !== null; }
 
 /* Мягкие зоны дня: 0 — утро, 1 — день, 2 — вечер. Без дедлайнов: пропущенное утро не сгорает. */
 const ZONES_RU = ['Утро', 'День', 'Вечер'];
-const DIR_ZONE = { en: 0, soroban: 0, ja: 1, sport: 1, base: 1, draw: 2 };
+const DIR_ZONE = { en: 0, soroban: 0, ja: 1, sport: 1, base: 1, life: 1, draw: 2 };
 const HOME_ZONE = { skinAM: 0, machines: 1, cook: 1, recipe: 1, job: 1, tidy: 2, zone: 2, skinPM: 2 };
 function zoneOf(t) {
   if (t.dir === 'home') return HOME_ZONE[t.home] ?? 1;
@@ -126,7 +129,7 @@ function genTask(dir, day, key, extra = {}) {
   const ctx = {
     n: dayN(key), wd: d.getDay(), min: minutesFor(dir, day), kana: S.kana, variant: day.variant[dir] || 0,
     subEn: S.settings.subEn, subJa: S.settings.subJa, sportTested: S.tests.sport.length > 0,
-    monthTest: S.lastDrawTest !== monthKey(key), kneeLight: !!extra.kneeLight,
+    monthTest: S.lastDrawTest !== monthKey(key), kneeLight: !!extra.kneeLight, lifeDone: S.counters.life || 0,
   };
   const g = GEN[dir](ctx);
   return {
@@ -165,6 +168,7 @@ function buildTasks(key) {
     }
     list.push(...H('start'), genTask('en', day, key), genTask('soroban', day, key), genTask('ja', day, key), ...H('mid'), genTask('sport', day, key));
     if (wd >= 1 && wd <= 5) list.push(genTask('base', day, key));
+    if (LIFE_DAYS.includes(wd)) list.push(genTask('life', day, key));
     list.push(...H('late'), genTask('draw', day, key), ...H('end'));
   }
   // уже начатые/сделанные задания сохраняем
@@ -452,6 +456,73 @@ function breakTick() {
 }
 setInterval(breakTick, 1000);
 
+/* ---------- Моноліт (этап 2): связь с блокировщиком на ПК ---------- */
+let G = null;            // состояние блокировщика (null — не установлен или не на ПК)
+let gSig = '', gSent = '', gSentAt = 0;
+async function guardReq(body) {
+  if (!ON_PC) return false;
+  try { const r = await fetch('/guard', { method: 'POST', headers: { 'X-Nadz': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return r.ok; }
+  catch (e) { return false; }
+}
+function guardStatus() {
+  if (!ON_PC || inTrial()) return; // в пробном режиме порог не считается
+  const day = S.days[dayKey()]; if (!day) return;
+  const msg = { type: 'status', day: dayKey(), cls: unlockState(day).cls, pct: pct(day) };
+  const sig = JSON.stringify(msg);
+  if (sig === gSent && Date.now() - gSentAt < 60e3) return;
+  gSent = sig; gSentAt = Date.now(); guardReq(msg);
+}
+async function guardPoll() {
+  if (!ON_PC) return;
+  guardStatus();
+  let g = null;
+  try { const r = await fetch('/guard', { cache: 'no-store' }); if (r.ok) g = await r.json(); } catch (e) { /* сервер не отвечает */ }
+  if (g && Date.now() / 1000 - g.at > 30) g = { ...g, stale: true }; // блокировщик давно молчит
+  const sig = g ? JSON.stringify({ ...g, at: 0 }) : '';
+  G = g;
+  if (sig !== gSig) { gSig = sig; if (!S.run && (tab === 'now' || tab === 'settings') && document.getElementById('sheet-wrap').hidden) render(); }
+}
+if (ON_PC) { setInterval(guardPoll, 5000); setTimeout(guardPoll, 300); }
+const hhmm = sec => { const d = new Date(sec * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const G_MODE = { dry: 'проба', strict: 'жёсткий', off: 'выключен' };
+function guardCard() {
+  if (!G || G.mode === 'off') return '';
+  const why = { closed: 'Закрыто до порога: открыт только белый список', open: 'Открыто: порог набран', limited: `Открыто на 30 минут, до ${G.limitedUntil ? hhmm(G.limitedUntil) : ''}`, emergency: 'Аварийный день: блоки сняты до конца дня' }[G.why] || '';
+  let h = `<div class="card guard ${G.locked ? 'on' : ''}"><div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">▣ Моноліт</h3><span class="small muted">режим: ${G_MODE[G.mode]}</span></div>
+    <p class="small" style="margin:6px 0">${G.mode === 'dry' ? '<b>Проба:</b> ничего не закрывается, только записывается. ' : ''}${why}</p>`;
+  if (G.stale) h += '<p class="small" style="color:var(--soft)">Блокировщик не отвечает — он перезапустится сам в течение 5 минут.</p>';
+  for (const c of G.critActive || []) h += `<p class="small">⚠ «Критично»: ${esc(c.target.startsWith('app:') ? (G.apps.find(a => 'app:' + a.id === c.target) || {}).name || c.target : c.target)} — до ${hhmm(c.until)}</p>`;
+  if (G.emergencyAt) h += `<p class="small">Аварийный день начнётся в ${hhmm(G.emergencyAt)}. <a href="#" data-act="gemergcancel">Отменить</a></p>`;
+  if (G.locked) h += `<div class="row" style="margin-top:6px"><button class="btn tiny" data-act="gcrit" ${G.critLeft ? '' : 'disabled'}>Критично · ${G.critLeft} из 2</button>
+    ${!G.emergencyUsed && !G.emergencyAt ? '<button class="btn tiny ghost" data-act="gemerg">Аварийный день</button>' : ''}</div>`;
+  return h + '</div>';
+}
+function guardSettings() {
+  if (!ON_PC) return '<div class="card"><h3>Моноліт</h3><p class="small muted">Блокировщик работает только на компьютере.</p></div>';
+  if (!G) return '<div class="card"><h3>Моноліт</h3><p class="small muted">Не установлен или не запущен. Установка: <b>E:\\Nadziratel\\guard\\install.ps1</b> (правой кнопкой → «Выполнить с помощью PowerShell»).</p></div>';
+  let h = `<div class="card"><h3>Моноліт</h3><p class="small">Режим: <b>${G_MODE[G.mode]}</b>.</p>`;
+  if (G.mode === 'dry') h += '<p class="small muted">Сейчас только записывает, что закрыл бы. Когда белый список проверен — включай по-настоящему.</p><button class="btn" data-act="gstrict">Включить жёсткий режим</button>';
+  if (G.mode === 'off') h += '<button class="btn" data-act="genable">Включить снова</button>';
+  if (G.mode !== 'off') {
+    h += G.disableAt
+      ? `<p class="small">Выключится ${new Date(G.disableAt * 1000).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.</p><button class="btn" data-act="gdisablecancel">Отменить выключение</button>`
+      : '<hr class="sep"><p class="small muted">Выключить можно только с задержкой 48 часов — чтобы решение принимал не импульс.</p><button class="btn ghost" data-act="gdisable">Выключить через 48 часов</button>';
+    h += `<hr class="sep"><label class="field"><span>Код восстановления (с бумажки) — выключает сразу</span><input id="g-code" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label><button class="btn ghost" data-act="gcode">Выключить кодом</button>`;
+  }
+  return h + '</div>';
+}
+let gCritTimer = null;
+function critHtml() {
+  return `<h2>Критично</h2><p class="small muted">Для настоящей срочности: документы, работа, ответить человеку. Откроется <b>одна</b> вещь на ${G.critMin} минут. Осталось сегодня: ${G.critLeft} из 2.</p>
+    <div class="grid2" id="c-kind"><button class="btn sel" data-act="rpick" data-g="kind" data-v="site">Сайт</button><button class="btn" data-act="rpick" data-g="kind" data-v="app">Программа</button></div>
+    <label class="field"><span>Сайт (например, chase.com)</span><input id="c-site" autocomplete="off"></label>
+    <label class="field"><span>Или программа</span><select id="c-app">${G.apps.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>Зачем — честно, одной строкой</span><textarea id="c-why"></textarea></label>
+    <p class="small muted">Сайт откроется в Chrome и Edge сразу. Firefox держит правила до перезапуска — открывай срочное там.</p>
+    <button class="btn primary big" id="c-go" data-act="gcritgo" disabled>Подожди 60 с</button>
+    <button class="btn ghost" style="width:100%;margin-top:8px" data-act="close">Не надо</button>`;
+}
+
 function tick() {
   if (!S.run) return;
   const e = elapsed(); const r = S.run;
@@ -486,6 +557,7 @@ function render() {
   document.body.classList.toggle('trial', inTrial());
   const day = today();
   frostChip();
+  guardStatus();
   document.getElementById('chip-streak').textContent = '⛓ ' + streak();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const v = document.getElementById('view');
@@ -546,6 +618,7 @@ function viewNow(day) {
       <div class="unlock ${u.cls}">${u.text}</div>
       <div class="small muted">Цепочка: ${streak()} дн. · Отбой сегодня ${fmtMin(bed)} · Режим: ${{ light: 'лёгкий', medium: 'средний', heavy: 'тяжёлый' }[day.mode]}${day.special === 'hard' ? ' · тяжёлый день' : day.special === 'talk' ? ' · мягкий режим' : day.special === 'off' ? ' · выходной' : ''}</div>
     </div></div>`;
+  h += guardCard();
   if (nm >= bed - 60 && nm < bed + 120) h += `<div class="card banner"><b>Закругляемся.</b> До отбоя ${fmtMin(bed)} меньше часа: приглуши экран, сохрани файлы. Сон ты решил защищать.</div>`;
   if (day.special === 'hard') h += `<div class="card banner">${esc(T.hard)}</div>`;
   if (day.special === 'talk') h += `<div class="card banner">${esc(T.talk)}</div>`;
@@ -710,6 +783,8 @@ const EMBLEM = {
       } return s; })() },
   base: { shape: 'M50 18 L86 88 H14 Z',
     detail: '<line x1="2" y1="52" x2="36" y2="58" stroke="#111214" stroke-width="3"/><g stroke="#111214" stroke-width="2.5" stroke-dasharray="5 3"><line x1="62" y1="58" x2="98" y2="46"/><line x1="63" y1="61" x2="99" y2="60"/><line x1="62" y1="64" x2="97" y2="74"/></g><circle cx="50" cy="66" r="5" fill="#111214"/>' },
+  life: { shape: 'M50 18 L84 30 V62 C84 84 66 98 50 104 C34 98 16 84 16 62 V30 Z',
+    detail: '<text x="50" y="76" text-anchor="middle" font-family="Oswald,sans-serif" font-weight="700" font-size="34" fill="#111214">§$</text><line x1="30" y1="84" x2="70" y2="84" stroke="#111214" stroke-width="2.5"/>' },
   home: { shape: 'M50 20 L86 50 V92 H14 V50 Z',
     detail: '<rect x="42" y="68" width="16" height="24" fill="var(--paper)" stroke="#111214" stroke-width="2.5"/><rect x="22" y="58" width="13" height="13" fill="var(--paper)" stroke="#111214" stroke-width="2"/><polyline points="11,53 50,21 89,53" fill="none" stroke="var(--paper)" stroke-width="7" stroke-linejoin="round"/><polyline points="11,53 50,21 89,53" fill="none" stroke="#111214" stroke-width="2.5" stroke-linejoin="round"/>' },
 };
@@ -733,7 +808,7 @@ function emblemSvg(dir, L) {
 }
 
 function viewCrystals(day) {
-  const dirs = ['en', 'ja', 'draw', 'sport', 'soroban', 'base', 'home'];
+  const dirs = ['en', 'ja', 'draw', 'sport', 'soroban', 'base', 'life', 'home'];
   let h = `<h2>Ледяные эмблемы</h2><p class="small" style="margin:-6px 0 12px;font-weight:600">Растут с уровнем: Осколок → Кристалл (ур. 3) → Огранка (ур. 6) → Сияние (ур. 10).</p><div class="crystal-grid">${dirs.map(d => {
     const lv = level(S.xp[d]);
     return `<div class="card crystal" data-code="${DIRS[d].short}">${emblemSvg(d, lv.L)}<div class="lvl">${DIRS[d].name}</div><div class="lvnum">УР. ${lv.L} · ${TIERS[tierOf(lv.L)].toUpperCase()}</div><div class="small muted" style="margin-top:4px">${Math.round(S.xp[d])} мин всего</div><div class="xpbar"><i style="width:${lv.cur / lv.need * 100}%"></i></div></div>`;
@@ -742,6 +817,7 @@ function viewCrystals(day) {
     <li>Кана: хирагана ${S.kana.h}/${HIRA.length}, катакана ${S.kana.k}/${KATA.length}</li>
     <li>Копий мастеров: ${S.counters.copies}</li>
     <li>Тренировок: ${S.counters.sport}</li>
+    <li>Житейская база: ${S.counters.life || 0}/${LIFE_TOPICS.length} тем</li>
     <li>Засчитанных дней: ${Object.values(S.days).filter(counted).length}</li>
     <li>Часов дела всего: ${Math.round(Object.values(S.xp).reduce((a, b) => a + b, 0) / 60 * 10) / 10}</li></ul></div>`;
   const qs = quests(day); const wkBag = (S.weekQuests || {})[weekKey(dayKey())] || {};
@@ -873,6 +949,7 @@ function viewSettings(day) {
   <div class="card"><h3>Зоны дня</h3><p class="small muted">Мягко: сначала предлагаю то, что подходит ко времени. Пропущенное утро не сгорает — просто идёт следующим.</p>
     <div class="grid2"><label class="field"><span>Утро до</span><input type="time" id="z-m" value="${fmtMin(zoneCfg().mEnd)}"></label><label class="field"><span>Вечер с</span><input type="time" id="z-e" value="${fmtMin(zoneCfg().eStart)}"></label></div>
     <button class="btn" data-act="savezones">Сохранить зоны</button></div>
+  ${guardSettings()}
   <div class="card"><h3>Пробный режим</h3>${inTrial() ? '<p class="small">Сейчас включён. Всё, что нажимаешь, временно.</p><button class="btn" data-act="trialoff">Выйти и вернуть как было</button>' :
     '<p class="small muted">Жми что угодно — «Готово», оценки, режимы. При выходе всё вернётся как было до включения. Настоящие дела в пробе тоже исчезнут.</p><button class="btn" data-act="trialon">Включить пробу</button>'}</div>
   <div class="card"><h3>Выходной на этой неделе</h3>${offThisWeek ? `<p class="small">Выбран: ${dateRu(offThisWeek)} (${WD[parseKey(offThisWeek).getDay()]}).</p>` :
@@ -955,6 +1032,52 @@ const A = {
     if (r.phase === 'before' && t) startTask(t); else { if (day.breakPending) startBreak(day); render(); }
   },
   breakend() { const d = today(); d.breakUntil = null; save(); render(); },
+  gcrit() {
+    if (!G || !G.critLeft) return;
+    sheet(critHtml()); const t0 = Date.now(); clearInterval(gCritTimer);
+    gCritTimer = setInterval(() => {
+      const b = document.getElementById('c-go'); if (!b) { clearInterval(gCritTimer); return; }
+      const left = 60 - Math.floor((Date.now() - t0) / 1000);
+      if (left > 0) b.textContent = `Подожди ${left} с`; else { b.disabled = false; b.textContent = `Открыть на ${G.critMin} минут`; clearInterval(gCritTimer); }
+    }, 500);
+  },
+  async gcritgo() {
+    const kind = document.querySelector('#c-kind .sel').dataset.v;
+    const why = document.getElementById('c-why').value.trim();
+    const site = document.getElementById('c-site').value.trim().toLowerCase();
+    const target = kind === 'app' ? 'app:' + document.getElementById('c-app').value : site.replace(/^https?:\/\//, '').split('/')[0];
+    if (why.length < 3) { toast('Напиши, зачем — хотя бы пару слов.'); return; }
+    if (kind === 'site' && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(target)) { toast('Впиши адрес сайта, например chase.com'); return; }
+    if (!await guardReq({ type: 'critical', target, reason: why })) { toast('Блокировщик не ответил.'); return; }
+    (today().guardLog = today().guardLog || []).push({ t: Date.now(), target, why }); save();
+    closeSheet(); toast(kind === 'app' ? 'Открыто на 15 минут.' : 'Открыто на 15 минут в Chrome и Edge.'); setTimeout(guardPoll, 4000);
+  },
+  gemerg() {
+    sheet(`<h2>Аварийный день</h2><p>Для настоящего форс-мажора: больница, срочная работа, документы. Один раз в неделю.</p>
+      <p class="small muted">Блоки снимутся через ${G.emergencyWait} минут и до конца дня. Эти минуты — чтобы решение было не импульсом. Отменить можно.</p>
+      <button class="btn primary big" data-act="gemerggo">Да, сегодня форс-мажор</button><button class="btn ghost" style="width:100%;margin-top:8px" data-act="close">Не надо</button>`);
+  },
+  async gemerggo() { closeSheet(); if (await guardReq({ type: 'emergency' })) { (today().guardLog = today().guardLog || []).push({ t: Date.now(), target: 'аварийный день' }); save(); toast(`Аварийный день — через ${G.emergencyWait} минут.`); } setTimeout(guardPoll, 4000); },
+  async gemergcancel() { await guardReq({ type: 'emergency_cancel' }); setTimeout(guardPoll, 4000); toast('Отменено.'); },
+  gstrict() {
+    sheet(`<h2>Жёсткий режим</h2><p>С этого момента до порога дня: только белый список сайтов, игры и развлечения закрываются.</p>
+      <p class="small muted">Firefox перезапустится (вкладки вернутся). Выключить — только через 48 часов или кодом с бумажки.</p>
+      <button class="btn primary big" data-act="gstrictgo">Включить</button><button class="btn ghost" style="width:100%;margin-top:8px" data-act="close">Пока нет</button>`);
+  },
+  async gstrictgo() { closeSheet(); await guardReq({ type: 'strict' }); toast('Моноліт включён.'); setTimeout(guardPoll, 4000); },
+  gdisable() {
+    sheet(`<h2>Выключить Моноліт?</h2><p>Через 48 часов. Всё это время он работает как обычно, и выключение можно отменить.</p>
+      <button class="btn big" data-act="gdisablego">Запустить отсчёт 48 часов</button><button class="btn primary big" style="margin-top:8px" data-act="close">Нет, оставить</button>`);
+  },
+  async gdisablego() { closeSheet(); await guardReq({ type: 'disable' }); toast('Отсчёт пошёл. Передумаешь — отмени в настройках.'); setTimeout(guardPoll, 4000); },
+  async gdisablecancel() { await guardReq({ type: 'disable_cancel' }); toast('Выключение отменено. Держимся.'); setTimeout(guardPoll, 4000); },
+  async gcode() {
+    const code = (document.getElementById('g-code') || {}).value || '';
+    if (code.replace(/[^a-z0-9]/gi, '').length !== 12) { toast('Код — 12 знаков, как на бумажке.'); return; }
+    await guardReq({ type: 'code', code }); toast('Проверяю…');
+    setTimeout(async () => { await guardPoll(); toast(G && G.mode === 'off' ? 'Моноліт выключен.' : 'Код не подошёл.'); }, 4500);
+  },
+  async genable() { await guardReq({ type: 'enable' }); toast('Моноліт снова включён.'); setTimeout(guardPoll, 4000); },
   waveset(el) {
     const w = waveCfg();
     if (el.dataset.wave === 'on') w.on = el.checked; else w[el.dataset.wave] = +el.value;
@@ -990,6 +1113,7 @@ const A = {
     if (t.tpl === 'draw-copy' && st === 'done') S.counters.copies++;
     if (t.tpl === 'draw-test') S.lastDrawTest = monthKey(dayKey());
     if (t.dir === 'sport' && t.tpl !== 'sport-test') S.counters.sport++;
+    if (t.dir === 'life' && st === 'done') S.counters.life = (S.counters.life || 0) + 1;
     if (t.home === 'recipe' && st === 'done') S.counters.recipes++;
     if (t.tpl === 'return') unlock('comeback');
     if (day.special === 'hard') unlock('hard-day');

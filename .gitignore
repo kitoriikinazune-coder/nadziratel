@@ -1,4 +1,5 @@
-﻿sounds/
+sounds/
 *.cmd
 КАК ЗАПУСТИТЬ.md
 server.pyw
+guard/
