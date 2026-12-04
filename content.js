@@ -222,6 +222,17 @@ const GEN = {
         why: 'Раз в месяц одна и та же тема. Рост в языке не видно изнутри — его слышно, когда ставишь записи рядом.',
       };
     }
+    if (ctx.dmvTest && !ctx.variant) {
+      return {
+        tpl: 'en-dmvtest', title: 'Пробный тест DMV (раз в неделю)',
+        micro: 'Открой claude.ai и прикрепи справочник DMV.',
+        steps: [`Открой [Claude](https://claude.ai/), прикрепи файл справочника ([папка DMV](pc:books/DMV/) — «Florida Driver License Handbook») и вставь: «You are a Florida DMV examiner. Using only the attached Florida Driver License Handbook, give me 20 multiple-choice questions like the Class E knowledge exam, one at a time. After each answer tell me if I'm right and the handbook section. At the end give my score and weak topics.»`,
+          'Отвечай сам, без подглядывания в справочник',
+          'Запиши счёт в заметку дня (например «DMV 14/20»). Каждый неправильный вопрос — в Anki',
+          'Слабые темы из итога — это раздел для следующего задания «DMV через английский»'],
+        why: 'Цель — сдать тест, значит, тренируем сам тест. Счёт по неделям покажет, когда ты готов: 80%+ три недели подряд.',
+      };
+    }
     const v = (ctx.n + ctx.variant) % 6;
     if (v === 0) {
       const [a, b, c] = split(ctx.min, [1, 1, 1]);
@@ -489,6 +500,8 @@ function homeTasks(wd, week) {
     hint: 'Мало углеводов, много белка — колену нужен белок.', pos: 'mid' });
   if (wd === 6) t.push({ key: 'recipe', title: `Новый рецепт: ${RECIPES[week % RECIPES.length]}`, anchor: 'в окне еды', min: 40, w: 1, micro: 'Найди рецепт и проверь продукты.', pos: 'mid' });
   if (wd === 2) t.push({ key: 'job', title: 'Работа и документы: один шаг', anchor: 'после английского', min: 15, w: 1, micro: 'Открой один сайт с вакансиями или нужный документ.', pos: 'mid' });
+  t.push({ key: 'anki', title: 'Anki: все карточки на сегодня', anchor: 'после первого языкового задания', min: 10, w: 1, micro: 'Открой Anki и ответь на одну карточку.',
+    hint: 'Каждый день, даже коротко. Пропуск = карточки копятся и потом давят.', pos: 'mid' });
   t.push({ key: 'skinPM', title: 'Умыться + крем', anchor: 'перед отбоем', min: 2, micro: 'Дойди до раковины.', pos: 'end' });
   return t;
 }

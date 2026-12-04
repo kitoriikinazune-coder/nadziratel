@@ -137,7 +137,7 @@ function genTask(dir, day, key, extra = {}) {
     n: dayN(key), wd: d.getDay(), min: minutesFor(dir, day), kana: S.kana, variant: day.variant[dir] || 0,
     subEn: S.settings.subEn, subJa: S.settings.subJa, sportTested: S.tests.sport.length > 0,
     monthTest: S.lastDrawTest !== monthKey(key), kneeLight: !!extra.kneeLight, lifeDone: S.counters.life || 0,
-    enTest: S.lastEnTest !== monthKey(key), jaIntro: S.counters.jaIntro || 0,
+    dmvTest: S.lastDmvTest !== weekKey(key), enTest: S.lastEnTest !== monthKey(key), jaIntro: S.counters.jaIntro || 0,
   };
   const g = GEN[dir](ctx);
   return {
@@ -441,7 +441,8 @@ function startTask(t) {
 }
 // Тишина 15 минут до и после — только для выбранных направлений; в мягком режиме не мешаем.
 const needsCalm = (t, day) => !!calmCfg()[t.dir] && day.special !== 'talk' && day.special !== 'off';
-const calmMin = day => day.special === 'hard' ? 5 : calmCfg().min;
+// До задания — коротко войти в работу; после — ~10 мин тихого отдыха (по исследованиям это помогает памяти).
+const calmMin = (day, phase = 'after') => phase === 'before' ? (day.special === 'hard' ? 2 : 3) : (day.special === 'hard' ? 5 : 10);
 
 /* Волны: несколько учебных заданий подряд, потом перерыв — чтобы выученное улеглось. */
 const WAVE_DIRS = ['en', 'ja', 'draw'];
@@ -659,7 +660,7 @@ function viewNow(day) {
       <div class="title">${esc(t.title)}</div>
       <div class="micro"><small>Старт на 1–2 минуты</small>${esc(t.micro)}</div>
       <div class="small muted">Шаг 1 из ${t.steps.length}: ${md(t.steps[0])}</div>
-      ${needsCalm(t, day) && !t.calmB ? `<div class="small" style="margin-top:6px">◌ Перед заданием — ${calmMin(day)} мин тишины, после — ещё ${calmMin(day)}.</div>` : ''}
+      ${needsCalm(t, day) && !t.calmB ? `<div class="small" style="margin-top:6px">◌ Перед заданием — ${calmMin(day, 'before')} мин тишины, после — ${calmMin(day)}.</div>` : ''}
       ${t.dir === 'draw' && ON_PC ? '<button class="btn tiny ghost" style="margin-top:8px" data-act="openpc" data-app="csp">⧉ Открыть Clip Studio</button>' : ''}
       <div style="margin-top:14px"><button class="btn primary big" data-act="start" data-id="${t.id}">Начать</button>
       ${t.min > 6 ? `<div class="small" style="margin-top:8px;color:var(--ice-lite)">${esc(T.start)}</div>` : ''}</div>
@@ -716,10 +717,10 @@ function viewCalm(day) {
   return `<div class="card timer next calm">
     <div class="tag">◌ Тишина ${before ? 'перед' : 'после'} · ${name}</div>
     <h2 style="margin:10px 0 4px">${before ? 'Ничего не делай' : 'Дай информации улечься'}</h2>
-    <p class="small" style="opacity:.8">${before ? 'Без телефона, без музыки. Посиди или полежи, просто дыши. Голова очищается перед новым.' : 'Без телефона и без нового. Закрой глаза или смотри в окно. Мозг сейчас сам раскладывает то, что ты узнал.'}</p>
+    <p class="small" style="opacity:.8">${before ? 'Без телефона. Пара глубоких вдохов, вспомни, что сейчас будешь делать. Коротко — и вперёд.' : 'Без телефона и без нового. Ляг или пройдись, глаза можно закрыть. Не заставляй себя «думать» — просто отдыхай. Мозг сейчас сам раскладывает то, что ты узнал.'}</p>
     <div class="clock" id="clock">--:--</div>
     <div class="bar"><i id="bar" style="width:0"></i></div>
-    <div class="note" id="tnote">${r.over ? '15 минут прошли. Можно дальше.' : ''}</div>
+    <div class="note" id="tnote">${r.over ? 'Время вышло. Можно дальше.' : ''}</div>
     <div class="grid2" style="margin-top:16px">
       <button class="btn ghost" data-act="calmskip">Не сегодня</button>
       <button class="btn primary" data-act="calmdone">${before ? 'Дальше: задание' : 'Готово'}</button>
@@ -982,6 +983,7 @@ function viewDiary(day) {
       ${REFLECT_Q.map((q, i) => `<label class="field"><span>${esc(q)}</span><textarea id="rq${i}"></textarea></label>`).join('')}
       <label class="field"><span>Насколько ты чувствуешь, что втянулся? (1–10)</span><input type="range" id="r-hooked" min="1" max="10" value="5" oninput="this.nextElementSibling.textContent=this.value"><b>5</b></label>
       ${needWorth ? `<label class="field"><span>Раз в месяц: насколько ты сейчас чувствуешь, что чего-то стоишь? (1–10)</span><input type="range" id="r-worth" min="1" max="10" value="5" oninput="this.nextElementSibling.textContent=this.value"><b>5</b></label>` : ''}
+      ${(S.counters.life || 0) >= 2 ? `<div class="note small">Повтор: расскажи вслух своими словами, без подсказок, 2 прошлые темы житейской базы — «${esc(LIFE_TOPICS[(dayN() * 7) % Math.min(S.counters.life, LIFE_TOPICS.length)].t)}» и «${esc(LIFE_TOPICS[(dayN() * 7 + 1) % Math.min(S.counters.life, LIFE_TOPICS.length)].t)}». Что забыл — перечитай.</div>` : ''}
       <button class="btn primary" data-act="reflect">Сохранить</button></div>`;
   } else h += `<div class="card"><h3>Рефлексия недели</h3><p class="small muted">Откроется в твой выходной или в воскресенье.</p></div>`;
   const hooked = S.reflections.filter(r => r.hooked).map(r => ({ x: dateRu(r.date), y: r.hooked }));
@@ -1004,7 +1006,7 @@ function viewSettings(day) {
   <div class="card"><h3>Звуки и вибрация</h3><label class="row small"><input type="checkbox" id="sfx-on" ${sfxCfg().on ? 'checked' : ''}> Тихие щелчки, звон за «Готово», вибрация на телефоне</label>
     <label class="field"><span>Громкость</span><input type="range" id="sfx-vol" min="0.1" max="1" step="0.05" value="${sfxCfg().vol}"></label></div>
   ${bgCard()}
-  <div class="card"><h3>Тишина до и после учёбы</h3><p class="small muted">${calmCfg().min} минут ничего не делать перед заданием и после него — чтобы голова была свежей, а информация улеглась. Засчитывается в день, пропуск без штрафа.</p>
+  <div class="card"><h3>Тишина до и после учёбы</h3><p class="small muted">3 минуты перед заданием — войти в работу. 10 минут после — лёжа или гуляя, с закрытыми глазами, без экрана: так выученное лучше закрепляется. Засчитывается в день, пропуск без штрафа.</p>
     ${['en', 'ja', 'draw'].map(d => `<label class="row small"><input type="checkbox" id="calm-${d}" data-act="calmset" data-id="${d}" ${calmCfg()[d] ? 'checked' : ''}> ${DIRS[d].name}</label>`).join('')}</div>
   <div class="card"><h3>Волны и перерывы</h3><p class="small muted">После нескольких учебных заданий (английский, японский, рисование) — перерыв, чтобы всё улеглось. В перерыв предлагаю дом или спорт. В тяжёлый день перерыв не дольше 30 минут. Начать раньше можно всегда, без штрафа.</p>
     <label class="row small"><input type="checkbox" data-wave="on" ${waveCfg().on ? 'checked' : ''}> Включено</label>
@@ -1080,7 +1082,7 @@ const A = {
   },
   start(el) {
     const day = today(); const t = day.tasks.find(x => x.id === el.dataset.id); if (!t) return;
-    if (needsCalm(t, day) && !t.calmB) { t.calmB = true; startRun('calm', { id: t.id, phase: 'before', planned: calmMin(day) * 60 }); return; }
+    if (needsCalm(t, day) && !t.calmB) { t.calmB = true; startRun('calm', { id: t.id, phase: 'before', planned: calmMin(day, 'before') * 60 }); return; }
     startTask(t);
   },
   calmdone() {
@@ -1171,13 +1173,14 @@ const A = {
     if (e > (S.run?.planned || 1e9) + 60) unlock('flow');
     t.spent += e; t.st = st; t.rate = feel; S.run = null;
     const L0 = level(S.xp[t.dir]).L; S.xp[t.dir] += mins; const L1 = level(S.xp[t.dir]).L;
-    if (DIRS[t.dir].adaptive && !day.special && t.tpl !== 'sport-test' && t.tpl !== 'draw-test' && t.tpl !== 'en-test') {
+    if (DIRS[t.dir].adaptive && !day.special && t.tpl !== 'sport-test' && t.tpl !== 'draw-test' && t.tpl !== 'en-test' && t.tpl !== 'en-dmvtest') {
       adapt(t.dir, st === 'partial' ? -0.10 : feel === 'easy' ? 0.15 : feel === 'normal' ? 0.07 : 0);
     }
     if (t.tpl === 'ja-kana') { const n = clamp(+(document.getElementById('r-kana')?.value || 0), 0, 10); S.kana[t.kanaType] = Math.min(t.kanaType === 'h' ? HIRA.length : KATA.length, S.kana[t.kanaType] + n); }
     if (t.tpl === 'draw-copy' && st === 'done') S.counters.copies++;
     if (t.tpl === 'draw-test') S.lastDrawTest = monthKey(dayKey());
     if (t.tpl === 'en-test') S.lastEnTest = monthKey(dayKey());
+    if (t.tpl === 'en-dmvtest') S.lastDmvTest = weekKey(dayKey());
     if (t.tpl === 'ja-intro' && st === 'done') S.counters.jaIntro = (S.counters.jaIntro || 0) + 1;
     if (t.dir === 'sport' && t.tpl !== 'sport-test') S.counters.sport++;
     if (t.dir === 'life' && st === 'done') S.counters.life = (S.counters.life || 0) + 1;
