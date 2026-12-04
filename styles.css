@@ -99,7 +99,7 @@ a { color: var(--ice); font-weight: 700; }
 /* ===== Нижняя панель: чёрная полоса с перфорацией ===== */
 .tabs {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   padding: 12px 6px calc(8px + env(safe-area-inset-bottom));
   background: var(--ink);
 }
@@ -108,6 +108,7 @@ a { color: var(--ice); font-weight: 700; }
   background: radial-gradient(circle at 5px 0, transparent 3.5px, var(--ink) 4px) repeat-x;
   background-size: 10px 7px;
 }
+#tabs button[hidden] { display: none; }
 .tabs button {
   background: none; border: 0; color: #8f897b; font: inherit; cursor: pointer;
   font-family: var(--display); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
@@ -426,3 +427,18 @@ a.pclink { font-weight: 700; }
 /* Перерыв между волнами */
 .brk-clock { font-family: "JetBrains Mono", monospace; font-size: 34px; font-weight: 700; margin: 2px 0 8px; letter-spacing: 1px; }
 .next .btn.ghost { color: var(--paper); border-color: rgba(236,229,211,.45); }
+
+/* ===== ПК: статистика ===== */
+.pcrange { margin: -4px 0 12px; }
+.pcbar { height: 8px; background: var(--paper2); border: 2px solid var(--ink); margin-top: 3px; transform: skewX(-18deg); overflow: hidden; }
+.pcbar i { display: block; height: 100%; }
+.pcdays { display: flex; align-items: flex-end; gap: 3px; height: 150px; margin-top: 10px; }
+.pcday { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; min-width: 0; }
+.pcday span { font-size: 10px; text-align: center; color: var(--muted); margin-top: 3px; }
+.pcstack { display: flex; flex-direction: column-reverse; border: 2px solid var(--ink); min-height: 2px; }
+.pcstack i { display: block; min-height: 1px; }
+.pchours { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin-top: 10px; }
+.pchours div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.pchours i { display: block; background: var(--ice); border: 1.5px solid var(--ink); min-height: 1px; }
+.pchours span { font-size: 9px; color: var(--muted); height: 12px; }
+.up { color: var(--red); } .down { color: var(--ok); }

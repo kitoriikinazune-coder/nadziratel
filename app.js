@@ -57,7 +57,14 @@ let S = load();
 /* Старые сохранения: добавляем направления, появившиеся позже. */
 S.dirs.life = S.dirs.life || { goal: 15, cur: 15 };
 if (S.xp.life === undefined) S.xp.life = 0;
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* без хранилища — работаем в памяти */ } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); backupSoon(); } catch (e) { /* без хранилища — работаем в памяти */ } }
+// Копія прогресу у файл на ПК (E:\Nadziratel\backup) — не частіше ніж раз на 10 хв. Її забирає щоденний бекап.
+let backupAt = 0;
+function backupSoon() {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname) || inTrial() || Date.now() - backupAt < 10 * 60e3) return;
+  backupAt = Date.now();
+  setTimeout(() => { try { fetch('/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Nadz': '1' }, body: localStorage.getItem(KEY) || '{}' }).catch(() => {}); } catch (e) { /* нет */ } }, 3000);
+}
 
 /* Новые настройки (у старых сохранений их нет — подставляем значения по умолчанию). */
 const calmCfg = () => (S.settings.calm = S.settings.calm || { en: true, ja: true, draw: false, min: 15 });
@@ -561,7 +568,7 @@ function render() {
   document.getElementById('chip-streak').textContent = '⛓ ' + streak();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const v = document.getElementById('view');
-  v.innerHTML = ({ now: viewNow, crystals: viewCrystals, growth: viewGrowth, diary: viewDiary, settings: viewSettings }[tab])(day);
+  v.innerHTML = ({ now: viewNow, crystals: viewCrystals, growth: viewGrowth, diary: viewDiary, settings: viewSettings, pc: viewPc }[tab])(day);
   if (render.lastTab !== tab) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); render.lastTab = tab; }
   else v.querySelectorAll('.card:not(.swap)').forEach(c => { c.style.animation = 'none'; });
   const ms = document.getElementById('mstrip'); const td = ms && ms.querySelector('.today');
@@ -897,6 +904,62 @@ function viewGrowth(day) {
   return h;
 }
 
+
+/* ---------- ПК: статистика з трекера E:\Автоматика (тільки на цьому комп'ютері) ---------- */
+const IS_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+if (IS_LOCAL) document.getElementById('tab-pc').hidden = false;
+const PC_COL = { 'Ігри': '#c8432f', 'Навчання': '#1f7f6a', 'Творчість': '#6a4fa8', 'Відео і стрічки': '#d08a2e', 'Спілкування': '#2b86a8',
+  'Робота і документи': '#3c6e2f', 'Інструменти': '#5f5a4e', 'Система': '#9aa3a6', 'Інше': '#c9c2b0' };
+let pcDays = 7, pcData = null, pcAt = 0, pcLoading = false;
+const hm = sec => { const m = Math.round(sec / 60); return m < 60 ? `${m} хв` : `${Math.floor(m / 60)} год ${String(m % 60).padStart(2, '0')} хв`; };
+const pcBar = (sec, max, col) => `<div class="pcbar"><i style="width:${max ? Math.max(1.5, sec / max * 100) : 0}%;background:${col || 'var(--ice)'}"></i></div>`;
+function pcLoad() {
+  if (pcLoading) return; pcLoading = true;
+  fetch(`/stats?days=${pcDays}`, { cache: 'no-store' }).then(r => r.json()).then(d => { pcData = d; pcAt = Date.now(); })
+    .catch(() => { pcData = { ok: false }; pcAt = Date.now(); })
+    .finally(() => { pcLoading = false; if (tab === 'pc') render(); });
+}
+function viewPc() {
+  let h = `<h2>ПК</h2><div class="row pcrange">${[[1, 'Сьогодні'], [7, 'Тиждень'], [30, 'Місяць']].map(([n, t]) => `<button class="btn tiny ${pcDays === n ? 'primary' : 'ghost'}" data-act="pcdays" data-n="${n}">${t}</button>`).join('')}</div>`;
+  if (!IS_LOCAL) return h + '<div class="card"><p class="small">Статистика ПК живе тільки на комп\'ютері: відкрий Надзиратель через «Запустить Надзиратель».</p></div>';
+  if (!pcData || pcData.days !== pcDays || Date.now() - pcAt > 60e3) { pcLoad(); if (!pcData || pcData.days !== pcDays) return h + '<div class="card"><p class="small muted">Рахую…</p></div>'; }
+  const d = pcData;
+  if (!d.ok) return h + '<div class="card"><p class="small">Сервер не відповів. Перезапусти Надзиратель (закрий pythonw у диспетчері або перезавантаж ПК).</p></div>';
+  if (!d.tracking || !d.total) h += `<div class="card"><p class="small">Трекер ${d.tracking ? 'ще збирає перші хвилини' : 'не запущений'}. Він стартує сам разом з Windows (ярлик «Облік часу» в автозапуску).</p></div>`;
+  if (d.total) {
+    const cats = d.byCat.filter(c => c.sec); const maxC = Math.max(...cats.map(c => c.sec));
+    const g = d.byCat.find(c => c.cat === 'Ігри') || { sec: 0, prev: 0 }; const st = d.byCat.find(c => c.cat === 'Навчання') || { sec: 0, prev: 0 };
+    const cr = d.byCat.find(c => c.cat === 'Творчість') || { sec: 0 };
+    const diff = (a, b) => !b ? '' : `<span class="small ${a > b ? 'up' : 'down'}">${a > b ? '▲' : '▼'} ${Math.round(Math.abs(a - b) / b * 100)}%</span>`;
+    h += `<div class="card"><h3>Разом за ПК</h3><div class="grid2" style="margin-top:8px">
+      <div><div class="stat">${hm(d.total)}</div><div class="stat-label">активно за ${pcDays === 1 ? 'сьогодні' : pcDays + ' дн.'}${pcDays > 1 ? ` · ~${hm(d.total / pcDays)} на день` : ''}</div></div>
+      <div><div class="stat">${hm(g.sec)}</div><div class="stat-label">ігри ${diff(g.sec, g.prev)}</div></div>
+      <div><div class="stat">${hm(st.sec + cr.sec)}</div><div class="stat-label">навчання + творчість ${diff(st.sec + cr.sec, (st.prev || 0) + (cr.prev || 0))}</div></div>
+      <div><div class="stat">${g.sec ? ((st.sec + cr.sec) / g.sec).toFixed(1) : '∞'}</div><div class="stat-label">годин справи на 1 годину ігор</div></div></div>
+      <p class="small muted">Час без миші й клавіатури довше 3 хв не рахується (для ігор і відео — 30 хв). Стрілки — порівняння з попереднім таким самим періодом.</p></div>`;
+    h += `<div class="card"><h3>По категоріях</h3>${cats.map(c => `<div class="spread small" style="margin-top:8px"><span><b style="color:${PC_COL[c.cat]}">■</b> ${c.cat}</span><span>${hm(c.sec)}</span></div>${pcBar(c.sec, maxC, PC_COL[c.cat])}`).join('')}</div>`;
+    if (pcDays > 1) {
+      const tot = x => Object.values(x.cats).reduce((a, b) => a + b, 0); const maxD = Math.max(1, ...d.daily.map(tot));
+      h += `<div class="card"><h3>По днях</h3><div class="pcdays">${d.daily.map(x => `<div class="pcday" title="${x.day}: ${hm(tot(x))}"><div class="pcstack" style="height:${tot(x) / maxD * 100}%">${d.cats.filter(c => x.cats[c]).map(c => `<i style="flex:${x.cats[c]};background:${PC_COL[c]}"></i>`).join('')}</div><span>${parseKey(x.day).getDate()}</span></div>`).join('')}</div></div>`;
+    }
+    const maxT = d.top.length ? d.top[0].sec : 0;
+    h += `<div class="card"><h3>Топ програм</h3>${d.top.map(t => `<div class="spread small" style="margin-top:8px"><span>${esc(t.name)} <span class="muted">· ${t.cat}</span></span><span>${hm(t.sec)}</span></div>${pcBar(t.sec, maxT, PC_COL[t.cat])}`).join('')}</div>`;
+    if (d.sites.length) { const maxS = d.sites[0].sec; h += `<div class="card"><h3>Сайти</h3>${d.sites.map(t => `<div class="spread small" style="margin-top:8px"><span>${esc(t.name)}</span><span>${hm(t.sec)}</span></div>${pcBar(t.sec, maxS)}`).join('')}</div>`; }
+    if (d.games.length) h += `<div class="card"><h3>Ігри за період</h3>${d.games.map(t => `<div class="spread small" style="margin-top:6px"><span>${esc(t.name)}</span><b>${hm(t.sec)}</b></div>`).join('')}</div>`;
+    const maxH = Math.max(1, ...d.hours);
+    h += `<div class="card"><h3>Коли ти за ПК</h3><div class="pchours">${d.hours.map((v, i) => `<div title="${i}:00 — ~${hm(v)}"><i style="height:${v / maxH * 100}%"></i><span>${i % 3 ? '' : i}</span></div>`).join('')}</div>
+      <p class="small muted">Середньо за день по годинах.</p>
+      ${d.sleep.length ? `<table class="small" style="width:100%;margin-top:6px"><tr class="muted"><td>День</td><td>Сів за ПК</td><td>Відійшов</td></tr>${d.sleep.slice(-7).reverse().map(x => `<tr><td>${dateRu(x.day)}</td><td>${hhmm(x.first)}</td><td>${hhmm(x.last)}</td></tr>`).join('')}</table>` : ''}</div>`;
+  }
+  if (d.steam && d.steam.length) {
+    const games = d.steam.filter(x => x.game); const sum = games.reduce((a, b) => a + b.hours, 0);
+    h += `<div class="card"><h3>Steam за весь час</h3><p class="small"><b>${Math.round(sum)} год</b> в іграх — це приблизно ${Math.round(sum / 8)} робочих днів по 8 годин.</p>
+      ${games.slice(0, 12).map(x => `<div class="spread small" style="margin-top:6px"><span>${esc(x.name)}${x.installed ? '' : ' <span class="muted">· видалена</span>'}</span><b>${x.hours} год</b></div>`).join('')}
+      <p class="small muted">Тільки ігри зі Steam. ZZZ і WuWa теж у Steam, тож вони тут.</p></div>`;
+  }
+  return h;
+}
+
 /* ---------- дневник ---------- */
 function weekSummary() {
   const wk = weekKey(dayKey()); const prevWk = addDays(wk, -7);
@@ -1003,6 +1066,7 @@ function napEndHtml() {
 
 /* ---------- действия ---------- */
 const A = {
+  pcdays(el) { pcDays = +el.dataset.n; render(); },
   checkin() { sheet(checkinHtml(today())); },
   energy(el) { const d = today(); d.energy = +el.dataset.v; save(); sheet(modeHtml(d.energy)); },
   mode(el) {
