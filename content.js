@@ -19,6 +19,7 @@ const L = {
   proko: 'https://www.proko.com/',
   quickposes: 'https://quickposes.com/en/gestures/timed',
   bwf: 'https://www.reddit.com/r/bodyweightfitness/wiki/kb/recommended_routine/',
+  gemini: 'https://gemini.google.com/',
   refs: 'pc:refs/',
   books: 'pc:books/',
 };
@@ -186,13 +187,42 @@ function split(min, parts) {
   return parts.map(p => Math.max(2, Math.round(min * p / total)));
 }
 
+/* ===== Живая практика: фразы, темы разговора, самопрезентация ===== */
+const EN_PHRASES = [
+  { t: 'Звонок по телефону', en: 'a phone call', p: ["Hi, I'm calling about…", 'Could you tell me…?', 'Sorry, could you repeat that more slowly?', 'Can I leave a message for…?', 'Thank you, have a good day.'] },
+  { t: 'У врача', en: 'a doctor visit', p: ["I've had pain in my right knee for two weeks.", 'It hurts when I…', 'Is it serious?', 'Do I need to come back?', 'Could you write that down for me?'] },
+  { t: 'Работа и собеседование', en: 'a job interview', p: ["I'm looking for a part-time job.", "I'm a fast learner.", 'What would my schedule look like?', 'When can I start?', 'Thank you for your time.'] },
+  { t: 'Магазин и возврат', en: 'a store and a return', p: ["I'd like to return this.", 'Do you have this in another size?', 'Where can I find…?', 'Can I get a receipt?', 'Is this on sale?'] },
+  { t: 'Не понял — переспрашиваю', en: 'asking someone to repeat or explain', p: ["Sorry, I didn't catch that.", 'What does … mean?', 'Could you say it another way?', 'Let me make sure I understand: …', 'Could you spell that?'] },
+  { t: 'О себе', en: 'meeting someone new', p: ["I'm 20 and I live in Florida.", 'I draw digital art in my free time.', "I'm learning Japanese.", 'I also do 3D printing.', "I'm working on my English every day."] },
+];
+const EN_TALK = [
+  ['твой день', 'my day today'], ['рисование: что сейчас рисуешь', 'my drawing — what I am drawing now'],
+  ['3D-печать: последний принт', 'my 3D printing — the last thing I printed'], ['звонок в магазин', 'a phone call to a store — you play the store worker'],
+  ['приём у врача', 'a doctor visit about my knee — you play the doctor'], ['собеседование', 'a job interview — you play the manager'],
+  ['аниме или игра, которая понравилась', 'an anime or game I liked'], ['план на неделю', 'my plan for this week'],
+];
+const JA_INTRO = ['はじめまして。', 'わたしは〇〇です。（своё имя）', 'はたちです。（мне 20）', 'フロリダにすんでいます。', 'えをかくのがすきです。',
+  'にほんごをべんきょうしています。', 'アニメがすきです。', 'よろしくおねがいします。'];
+
 /* ===== Генераторы заданий =====
    Каждый возвращает: { tpl, title, micro, steps[], why, japan? }
    ctx: { n — номер дня программы, min — минуты, kana — {h,k}, wd — день недели, month, variant — сдвиг для «заменить» } */
 const GEN = {
   en(ctx) {
-    const v = (ctx.n + ctx.variant) % 4;
     const sub = SUB_STAGES[ctx.subEn || 0];
+    const out = 'Закрой всё и дай из головы:';
+    if (ctx.enTest) {
+      return {
+        tpl: 'en-test', title: 'Замер голоса: 2 минуты по-английски',
+        micro: 'Включи диктофон на телефоне.',
+        steps: ['Тема всегда одна: «Расскажи о себе и о том, что сейчас учишь». Говори 2 минуты без подготовки, как получится',
+          'Сохрани запись с датой в названии (например en-2026-12)',
+          'Если есть прошлый замер — послушай оба подряд. Что стало лучше? Одна строка в заметку'],
+        why: 'Раз в месяц одна и та же тема. Рост в языке не видно изнутри — его слышно, когда ставишь записи рядом.',
+      };
+    }
+    const v = (ctx.n + ctx.variant) % 6;
     if (v === 0) {
       const [a, b, c] = split(ctx.min, [1, 1, 1]);
       return {
@@ -200,36 +230,64 @@ const GEN = {
         micro: 'Открой Anki и ответь на одну карточку.',
         steps: [`Anki: ${a} мин новых и старых слов`,
           `Видео про рисование или 3D-печать ${sub}: ${b} мин`,
-          `Перескажи вслух 3–4 предложениями, что понял: ${c} мин. Коряво — нормально, это тренировка`],
-        why: 'Ты сам решил: сначала понимание на слух, говорение потом. Слова + видео = больше понимания.',
+          `${out} перескажи вслух 3–4 предложениями, что понял, и напиши 2 своих предложения с новыми словами: ${c} мин. Коряво — нормально`],
+        why: 'Понимание идёт через слух, а запоминается то, что ты сам достал из головы.',
       };
     }
     if (v === 1) {
-      const [a, b, c] = split(ctx.min, [2, 1, 1]);
+      const [a, b, c, d] = split(ctx.min, [3, 1, 1, 1]);
       return {
         tpl: 'en-dmv', title: 'DMV через английский',
         micro: 'Открой справочник DMV на любой странице и прочитай один заголовок.',
         steps: [`Прочитай один раздел [справочника DMV](${L.dmvPdf}) — не переводи каждое слово: ${a} мин`,
           `5 незнакомых слов из раздела — в Anki: ${b} мин`,
-          `Shadowing: повтори вслух 3 предложения из раздела: ${c} мин`],
+          `Shadowing: повтори вслух 3 предложения из раздела: ${c} мин`,
+          `${out} объясни вслух одно правило из раздела своими словами, как другу: ${d} мин`],
         why: 'DMV «вытекает» из английского: правила логичные, сложность — в языке. Здесь качаются оба.',
       };
     }
     if (v === 2) {
-      const [a, b] = split(ctx.min, [2, 1]);
+      const [a, b, c] = split(ctx.min, [3, 1, 1]);
       return {
         tpl: 'en-bbc', title: 'BBC 6 Minute English + shadowing',
         micro: 'Открой BBC 6 Minute English и нажми play на любом выпуске.',
         steps: [`Слушай выпуск [BBC 6 Minute English](${L.bbc}), потом ещё раз с текстом: ${a} мин`,
-          `Shadowing: повторяй за ведущими фразу за фразой, копируй интонацию: ${b} мин`],
-        why: 'Копирование — твой главный способ учиться. Shadowing — это копирование для языка.',
+          `Shadowing: повторяй за ведущими фразу за фразой, копируй интонацию: ${b} мин`,
+          `${out} перескажи вслух 3 предложения, о чём выпуск. Выпиши 3 фразы и с каждой составь своё предложение: ${c} мин`],
+        why: 'Слушать — это вход. Пересказ и свои предложения — выход: только он закрепляет.',
+      };
+    }
+    if (v === 3) {
+      const ph = EN_PHRASES[Math.floor(ctx.n / 6) % EN_PHRASES.length];
+      const [a, b, c] = split(ctx.min, [1, 1, 2]);
+      return {
+        tpl: 'en-phrases', title: `Фразы для жизни: ${ph.t}`,
+        micro: 'Прочитай вслух первую фразу.',
+        steps: [`Фразы: ${ph.p.map(x => `«${x}»`).join(' · ')}`,
+          `Каждую — в Anki и скажи вслух 3 раза, пока не пойдёт без бумажки: ${a} мин`,
+          `Поменяй в каждой одно слово под свою ситуацию (другая боль, другой магазин): ${b} мин`,
+          `Сценка в [Gemini](${L.gemini}) голосом: «Let's role-play ${ph.en}. You start. Speak simply.» — используй все 5 фраз: ${c} мин`],
+        why: 'Готовые фразы для настоящих ситуаций во Флориде. Сначала выучил — сразу сказал в сценке.',
+      };
+    }
+    if (v === 4) {
+      const [topic, topicEn] = EN_TALK[Math.floor(ctx.n / 6) % EN_TALK.length];
+      const [p, a, b] = split(ctx.min, [1, 2, 1]);
+      return {
+        tpl: 'en-talk', title: `Живой разговор: ${topic}`,
+        micro: 'Открой Gemini на телефоне и нажми Live (голос).',
+        steps: [`Подготовка: выпиши 5–8 слов и фраз, которые понадобятся по теме, проверь, как они говорятся: ${p} мин`,
+          `Первым сообщением вставь: «Talk with me only in English. Topic: ${topicEn}. Speak slowly and simply, ask me questions, don't correct every mistake. At the end, give me my 3 biggest mistakes and 3 better phrases.»`,
+          `Говори ${a} мин. Не знаешь слово — опиши другими словами, на русский не переходи`,
+          `3 ошибки и 3 фразы из конца разговора — в Anki, каждую скажи вслух: ${b} мин`],
+        why: 'Shadowing повторяет чужое. Здесь ты сам строишь фразу на ходу — это и есть говорить.',
       };
     }
     const [a, b] = split(ctx.min, [3, 1]);
     return {
       tpl: 'en-tutor', title: 'Сессия с тьютором',
       micro: 'Открой Claude Code в папке Ghostref и напиши /tutor.',
-      steps: [`Сессия тьютора: блок «Англійська»: ${a} мин`, `Слова из сессии — в Anki: ${b} мин`],
+      steps: [`Сессия тьютора: блок «Англійська»: ${a} мин`, `Слова из сессии — в Anki, и с каждым скажи вслух своё предложение: ${b} мин`],
       why: 'Тьютор задаёт вопросы, а ты разбираешься сам — это и есть «разобрать и понять».',
     };
   },
@@ -242,24 +300,36 @@ const GEN = {
       const known = isH ? ctx.kana.h : ctx.kana.k;
       const next = set.slice(known, known + 5);
       const name = isH ? 'хирагана' : 'катакана';
-      const rest = Math.max(2, ctx.min - 12);
+      const rest = Math.max(2, ctx.min - 14);
       return {
         tpl: 'ja-kana', title: `${isH ? 'Хирагана' : 'Катакана'}: ${next.join(' ')}`,
         micro: `Открой таблицу (${name}) и найди знак ${next[0]}.`,
         steps: [known ? `Повтори вслух все ${known} выученных знаков: 3 мин` : 'Посмотри на всю таблицу целиком 1 минуту — просто узнай форму',
           `Учи 5 новых: ${next.join(' ')} — по [мнемоникам Tofugu](${isH ? L.hira : L.kata}), каждый напиши 5 раз: 7 мин`,
           'Закрой таблицу и назови 5 новых по памяти: 2 мин',
+          'Напиши по памяти 3 настоящих слова из выученных знаков (своё имя, あい, すし, название аниме — что получится), потом проверь по таблице: 2 мин',
           `Остаток (${rest} мин): аниме с японским звуком — лови знакомые слоги`],
         why: `Первые недели — только кана. Ты сам выбрал путь: кана → понимание на слух → JLPT.`,
         japan, kanaNext: next.length, kanaType: isH ? 'h' : 'k',
       };
     }
-    const v = (ctx.n + ctx.variant) % 4;
+    const v = (ctx.n + ctx.variant) % 5;
     const sub = SUB_STAGES[ctx.subJa || 0];
+    if (v === 4) {
+      const k = (ctx.jaIntro || 0) % JA_INTRO.length;
+      const have = JA_INTRO.slice(0, k + 1);
+      const [a, b] = split(ctx.min, [1, 2]);
+      return { tpl: 'ja-intro', title: `Скажи о себе: ${JA_INTRO[k]}`, micro: 'Скажи вслух «はじめまして».',
+        steps: [`Новая фраза: ${JA_INTRO[k]} — разбери, из каких слов она состоит, проверь произношение в [OJAD](${L.ojad}): ${a} мин`,
+          `Вся самопрезентация подряд вслух, с записью на диктофон: ${have.join(' ')} — ${b} мин`,
+          'Послушай запись: где запнулся? Эту фразу — ещё 3 раза'],
+        why: 'По одной фразе — и через месяц у тебя своя самопрезентация, которую говоришь без бумажки.', japan };
+    }
     if (v === 0) {
       const [a, b] = split(ctx.min, [3, 1]);
       return { tpl: 'ja-anime', title: 'Аниме на слух', micro: 'Открой тайтл из своего списка и включи первую минуту.',
-        steps: [`Серия или её часть ${sub}: ${a} мин. Лови знакомые слова, не останавливайся на каждом`, `3–5 услышанных слов — в Anki: ${b} мин`],
+        steps: [`Серия или её часть ${sub}: ${a} мин. Лови знакомые слова, не останавливайся на каждом`, `3–5 услышанных слов — в Anki: ${b} мин`,
+          'Закрой всё: назови вслух 3 услышанных слова по памяти и скажи одну простую фразу с одним из них (хоть из двух слов)'],
         why: 'Аниме — не отвлечение, а учёба: живая простая речь, из-за которой ты всё и начал.', japan };
     }
     if (v === 1) {
@@ -272,12 +342,14 @@ const GEN = {
     if (v === 2) {
       const [a, b] = split(ctx.min, [1, 1]);
       return { tpl: 'ja-song', title: 'Опенинг: слова из песни', micro: 'Включи опенинг, который любишь.',
-        steps: [`Прочитай текст опенинга (каной), найди 5 слов: ${a} мин`, `Слова — в Anki, послушай песню ещё раз и узнай их: ${b} мин`],
+        steps: [`Прочитай текст опенинга (каной), найди 5 слов: ${a} мин`, `Слова — в Anki, послушай песню ещё раз и узнай их: ${b} мин`,
+          'Закрой текст: вспомни все 5 слов по памяти, потом проверь'],
         why: 'Слова из любимых песен запоминаются сами — их хочется понимать.', japan };
     }
     const [a, b] = split(ctx.min, [1, 1]);
     return { tpl: 'ja-taekim', title: 'Одна конструкция из Tae Kim', micro: 'Открой Tae Kim на следующей главе.',
-      steps: [`Прочитай одну короткую главу [Tae Kim](${L.taekim}): ${a} мин`, `Anki: ${b} мин`],
+      steps: [`Прочитай одну короткую главу [Tae Kim](${L.taekim}): ${a} мин`, `Anki: ${b} мин`,
+        'Составь 3 своих предложения с новой конструкцией (про себя, рисование, аниме) и скажи их вслух'],
       why: 'Немного грамматики — чтобы услышанные слова складывались в смысл.', japan };
   },
 
@@ -308,7 +380,7 @@ const GEN = {
     }
     if (v === 2) {
       return { tpl: 'draw-sketch', title: 'Наброски на таймер', micro,
-        steps: [`[Quickposes](${L.quickposes}): позы по 2 мин, потом по 5 мин. ${ctx.min} мин`, 'Цель — количество. Учебные наброски не доводим до конца'],
+        steps: [`[Quickposes](${L.quickposes}): позы по 2 мин, потом по 5 мин. ${ctx.min} мин`, 'Цель — количество. Учебные наброски не доводим до конца', 'В конце: одна поза по памяти, без референса — 2 мин. Потом сравни с оригиналом'],
         why: 'Перфекционизм гаснет, когда на рисунок есть только 2 минуты.' };
     }
     const [a, b] = split(ctx.min, [3, 1]);
@@ -386,7 +458,8 @@ const GEN = {
       steps: ['Кто это говорит и какая у него выгода?', 'Есть ли первоисточник? Проверь «вбок»: что пишут другие', 'Исследование или мнение? Корреляция или причина?', 'Вывод в 2–3 строки'],
       why: 'Так ты учишься не верить заголовкам — и думать самому.' };
     return { tpl: 'base-essence', title: 'Суть в 3 предложениях', micro: 'Открой одну статью или ролик, который давно хотел посмотреть.',
-      steps: ['Посмотри или прочитай', 'Главная мысль — 3 предложения своими словами', 'И одно «а что, если это неправда?»'],
+      steps: ['Посмотри или прочитай', 'Главная мысль — 3 предложения своими словами', 'И одно «а что, если это неправда?»',
+        'Объясни вслух за 1 минуту, как другу, который вообще не в теме. Где застрял — там и не понял'],
       why: 'Вникать в суть — основа анализа. Анализ — то, что ты хочешь прокачать.' };
   },
 
@@ -395,7 +468,8 @@ const GEN = {
     const x = LIFE_TOPICS[i];
     const link = s => s.replace(/(https?:\/\/[^\s)]+)/g, u => `[${u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]}](${u})`);
     return { tpl: 'life', title: `${x.t}`, micro: 'Открой первую ссылку или найди первый документ.',
-      steps: x.steps.map(link).concat([`Проверь себя: «${x.check}»`]),
+      steps: x.steps.map(link).concat(['Сделай сегодня хотя бы одно реальное действие из шагов выше (найди, проверь, запиши) — не только прочитай',
+        `Скажи вслух своими словами, без подсказок: «${x.check}» — правда?`]),
       why: `Тема ${i + 1}/${LIFE_TOPICS.length} · ${x.p} — ${LIFE_PRIO[x.p]}. Источники на английском — заодно качаешь язык.` };
   },
 };

@@ -137,11 +137,12 @@ function genTask(dir, day, key, extra = {}) {
     n: dayN(key), wd: d.getDay(), min: minutesFor(dir, day), kana: S.kana, variant: day.variant[dir] || 0,
     subEn: S.settings.subEn, subJa: S.settings.subJa, sportTested: S.tests.sport.length > 0,
     monthTest: S.lastDrawTest !== monthKey(key), kneeLight: !!extra.kneeLight, lifeDone: S.counters.life || 0,
+    enTest: S.lastEnTest !== monthKey(key), jaIntro: S.counters.jaIntro || 0,
   };
   const g = GEN[dir](ctx);
   return {
     id: uid(), dir, tpl: g.tpl, title: g.title, micro: g.micro, steps: g.steps, why: g.why, japan: g.japan || null,
-    min: g.tpl === 'sport-test' ? 20 : g.tpl === 'draw-test' ? 30 : ctx.min, w: DIRS[dir].weight, st: null, rate: null, spent: 0, step: 0,
+    min: g.tpl === 'sport-test' ? 20 : g.tpl === 'draw-test' ? 30 : g.tpl === 'en-test' ? 10 : ctx.min, w: DIRS[dir].weight, st: null, rate: null, spent: 0, step: 0,
     kanaNext: g.kanaNext || 0, kanaType: g.kanaType || null,
   };
 }
@@ -1170,12 +1171,14 @@ const A = {
     if (e > (S.run?.planned || 1e9) + 60) unlock('flow');
     t.spent += e; t.st = st; t.rate = feel; S.run = null;
     const L0 = level(S.xp[t.dir]).L; S.xp[t.dir] += mins; const L1 = level(S.xp[t.dir]).L;
-    if (DIRS[t.dir].adaptive && !day.special && t.tpl !== 'sport-test' && t.tpl !== 'draw-test') {
+    if (DIRS[t.dir].adaptive && !day.special && t.tpl !== 'sport-test' && t.tpl !== 'draw-test' && t.tpl !== 'en-test') {
       adapt(t.dir, st === 'partial' ? -0.10 : feel === 'easy' ? 0.15 : feel === 'normal' ? 0.07 : 0);
     }
     if (t.tpl === 'ja-kana') { const n = clamp(+(document.getElementById('r-kana')?.value || 0), 0, 10); S.kana[t.kanaType] = Math.min(t.kanaType === 'h' ? HIRA.length : KATA.length, S.kana[t.kanaType] + n); }
     if (t.tpl === 'draw-copy' && st === 'done') S.counters.copies++;
     if (t.tpl === 'draw-test') S.lastDrawTest = monthKey(dayKey());
+    if (t.tpl === 'en-test') S.lastEnTest = monthKey(dayKey());
+    if (t.tpl === 'ja-intro' && st === 'done') S.counters.jaIntro = (S.counters.jaIntro || 0) + 1;
     if (t.dir === 'sport' && t.tpl !== 'sport-test') S.counters.sport++;
     if (t.dir === 'life' && st === 'done') S.counters.life = (S.counters.life || 0) + 1;
     if (t.home === 'recipe' && st === 'done') S.counters.recipes++;
